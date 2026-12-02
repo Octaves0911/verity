@@ -3,7 +3,8 @@ import { cellEntries, getCellHash } from '../cells';
 import { collectTargets, findDanglingTargets, formulaFromJson } from '../formula/refs';
 import { createFormulaContext, type SheetLayout } from '../formula/types';
 import { getTyped, type ObjectStore } from '../store';
-import type { CellData, Hash, SheetId, SheetObject, SnapshotObject } from '../types';
+import { loadSheet, putSheet, type Sheet } from '../sheets';
+import type { CellData, Hash, SheetId, SnapshotObject } from '../types';
 import { setCell, toCellData } from '../workbook';
 import { mergeAxis } from './axis';
 import {
@@ -14,7 +15,7 @@ import {
   threeWay,
   type MergeContext,
 } from './context';
-import { mergeSheetObjects } from './sheet';
+import { mergeSheets } from './sheet';
 import {
   MergeError,
   type MergeResult,
@@ -26,7 +27,7 @@ import {
 
 function layoutsOf(store: ObjectStore, snapshot: SnapshotObject): SheetLayout[] {
   return snapshot.sheetOrder.map((id) => {
-    const sheet = getTyped(store, snapshot.sheets[id]!, 'sheet');
+    const sheet = loadSheet(store, snapshot.sheets[id]!);
     return { id: sheet.id, name: sheet.name, rows: sheet.rows, cols: sheet.cols };
   });
 }
@@ -134,13 +135,9 @@ export function mergeSnapshots(
       else if (resolution?.choice === 'ours') keep = deletedBy === 'theirs';
       take(keep ? (oh ?? th) : undefined);
     } else {
-      sheets[id] = store.put(
-        mergeSheetObjects(
-          ctx,
-          getTyped(store, bh!, 'sheet'),
-          getTyped(store, oh, 'sheet'),
-          getTyped(store, th, 'sheet'),
-        ),
+      sheets[id] = putSheet(
+        store,
+        mergeSheets(ctx, loadSheet(store, bh!), loadSheet(store, oh), loadSheet(store, th)),
       );
     }
   }
@@ -165,7 +162,7 @@ export function mergeSnapshots(
   };
   const danglingConflictIds = new Set<string>();
   for (const candidate of ctx.candidates) {
-    const sheet = getTyped(store, mergedSnapshot.sheets[candidate.sheetId]!, 'sheet');
+    const sheet = loadSheet(store, mergedSnapshot.sheets[candidate.sheetId]!);
     const hash = getCellHash(store, sheet.buckets, candidate.rowId, candidate.colId);
     if (hash === undefined) continue;
     const cell = toCellData(getTyped(store, hash, 'cell'));
@@ -208,7 +205,7 @@ export function mergeSnapshots(
   const finalLayouts = layoutsOf(store, finalSnapshot);
   const warnings: MergeWarning[] = [];
   for (const sheetId of finalSnapshot.sheetOrder) {
-    const sheet: SheetObject = getTyped(store, finalSnapshot.sheets[sheetId]!, 'sheet');
+    const sheet: Sheet = loadSheet(store, finalSnapshot.sheets[sheetId]!);
     const ctxFinal = createFormulaContext(finalLayouts, sheetId);
     const ctxOurs = createFormulaContext(layouts.ours, sheetId);
     const ctxTheirs = createFormulaContext(layouts.theirs, sheetId);

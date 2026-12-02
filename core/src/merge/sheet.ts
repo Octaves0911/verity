@@ -7,7 +7,8 @@ import {
   type CellHashEdit,
 } from '../cells';
 import { getTyped } from '../store';
-import type { CellData, ColId, Hash, RowId, SheetObject } from '../types';
+import type { Sheet } from '../sheets';
+import type { CellData, ColId, Hash, RowId } from '../types';
 import { cellKey, toCellData, toCellObject } from '../workbook';
 import { mergeAxis } from './axis';
 import { declareConflict, present, sameJson, threeWay, type MergeContext } from './context';
@@ -44,7 +45,7 @@ export function mergeCellData(
 
 export { CONFLICT };
 
-function deletedIds(base: string[], other: string[]): Set<string> {
+function deletedIds(base: readonly string[], other: readonly string[]): Set<string> {
   const keep = new Set(other);
   return new Set(base.filter((id) => !keep.has(id)));
 }
@@ -100,12 +101,7 @@ interface CellEntry {
 }
 
 /** Three-way merge of one sheet that both sides changed. */
-export function mergeSheetObjects(
-  ctx: MergeContext,
-  base: SheetObject,
-  ours: SheetObject,
-  theirs: SheetObject,
-): SheetObject {
+export function mergeSheets(ctx: MergeContext, base: Sheet, ours: Sheet, theirs: Sheet): Sheet {
   const { store } = ctx;
   const sheetId = base.id;
 

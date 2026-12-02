@@ -1,9 +1,9 @@
 import { diffAxis } from '../diff/axis';
 
 export interface OrderMergeInput {
-  base: string[];
-  ours: string[];
-  theirs: string[];
+  base: readonly string[];
+  ours: readonly string[];
+  theirs: readonly string[];
   /** IDs that must not appear in the result (deleted on either side and not kept). */
   removed: Set<string>;
   /** IDs moved by both sides to different places, for which the "theirs" position wins. */
@@ -42,7 +42,7 @@ export function mergeOrder(input: OrderMergeInput): OrderMergeResult {
   const positionOurs = new Map(ours.map((id, i) => [id, i]));
   const positionTheirs = new Map(theirs.map((id, i) => [id, i]));
   const predecessor = (
-    list: string[],
+    list: readonly string[],
     positions: Map<string, number>,
     id: string,
     also?: Set<string>,

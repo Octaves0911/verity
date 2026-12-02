@@ -10,9 +10,9 @@ export function mergeAxis(
   ctx: MergeContext,
   axis: 'row' | 'col' | 'sheet',
   sheetId: SheetId | null,
-  base: string[],
-  ours: string[],
-  theirs: string[],
+  base: readonly string[],
+  ours: readonly string[],
+  theirs: readonly string[],
   removed: Set<string>,
 ): string[] {
   const first = mergeOrder({ base, ours, theirs, removed });

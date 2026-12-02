@@ -84,6 +84,8 @@ export function verifyIntegrity(repo: Repo): IntegrityReport {
         }
         break;
       case 'sheet':
+        stack.push({ hash: object.rows, expect: 'axis', from: `sheet ${hash}` });
+        stack.push({ hash: object.cols, expect: 'axis', from: `sheet ${hash}` });
         for (const bucketHash of Object.values(object.buckets)) {
           stack.push({ hash: bucketHash, expect: 'bucket', from: `sheet ${hash}` });
         }
@@ -99,6 +101,7 @@ export function verifyIntegrity(repo: Repo): IntegrityReport {
         }
         break;
       case 'cell':
+      case 'axis':
         break;
     }
   }

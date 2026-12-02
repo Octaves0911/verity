@@ -46,8 +46,8 @@ export const ERROR_LITERALS = [
 export interface SheetLayout {
   id: SheetId;
   name: string;
-  rows: RowId[];
-  cols: ColId[];
+  rows: readonly RowId[];
+  cols: readonly ColId[];
 }
 
 export interface IndexedSheet extends SheetLayout {

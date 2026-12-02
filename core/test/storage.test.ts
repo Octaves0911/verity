@@ -14,9 +14,25 @@ import {
   setCell,
   updateWorking,
   verifyIntegrity,
+  writeWorkbook,
 } from '../src/index';
 
 describe('storage size', () => {
+  it('a one-cell edit writes the same small amount no matter how many rows the sheet has', () => {
+    const written: number[] = [];
+    for (const rows of [100, 10_000, 100_000]) {
+      const sheet = createSheetData('S', rows, 26, createSequentialIdGenerator('Q'));
+      const store = new MemoryObjectStore();
+      const snap = writeWorkbook(store, { ...emptyWorkbook(), sheets: [sheet] });
+      const before = new Set(store.hashes());
+      setCell(store, snap, sheet.id, sheet.rows[5]!, sheet.cols[3]!, { value: 1 });
+      written.push(store.entries().filter(([h]) => !before.has(h)).reduce((n, [, t]) => n + t.length, 0));
+    }
+    // Row and column order live in their own objects, which a cell edit does not rewrite.
+    expect(Math.max(...written)).toBeLessThan(2048);
+    expect(Math.max(...written) - Math.min(...written)).toBeLessThan(64);
+  });
+
   it('a 500-commit history of a 50,000-cell workbook stays under 50 MB', () => {
     const rows = 1000;
     const cols = 50;

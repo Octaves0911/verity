@@ -29,15 +29,21 @@ export interface SheetObject {
   type: 'sheet';
   id: SheetId;
   name: string;
-  /** Ordered row IDs. Order is what makes insert, delete and move cheap to diff. */
-  rows: RowId[];
-  /** Ordered column IDs. */
-  cols: ColId[];
+  /** Hash of an AxisObject with the ordered row IDs. Load sheets with `loadSheet`. */
+  rows: Hash;
+  /** Hash of an AxisObject with the ordered column IDs. */
+  cols: Hash;
   /**
    * Cells, grouped to keep edits cheap: last character of the row ID -> hash of a BucketObject.
    * See `cells.ts`.
    */
   buckets: Record<string, Hash>;
+}
+
+/** The order of a sheet's rows or columns. Kept apart from the sheet so cell edits do not copy it. */
+export interface AxisObject {
+  type: 'axis';
+  ids: string[];
 }
 
 /** Part of a sheet's cell tree: the rows whose ID ends in one character. */
@@ -83,6 +89,7 @@ export type VerityObject =
   | CellObject
   | RowObject
   | BucketObject
+  | AxisObject
   | SheetObject
   | SnapshotObject
   | CommitObject;

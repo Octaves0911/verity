@@ -1,6 +1,7 @@
 import { formulaFromJson, walkFormula } from '../formula/refs';
 import { VOLATILE_FUNCTIONS } from './evaluate';
 import type { CellRef, FormulaNode } from '../formula/types';
+import { loadSheet } from '../sheets';
 import { getTyped, type ObjectStore } from '../store';
 import type { ColId, Hash, RowId, SheetId } from '../types';
 import { cellEntries } from '../cells';
@@ -35,8 +36,8 @@ interface FormulaEntry {
 }
 
 interface SheetIndex {
-  rows: RowId[];
-  cols: ColId[];
+  rows: readonly RowId[];
+  cols: readonly ColId[];
   rowIndex: Map<RowId, number>;
   colIndex: Map<ColId, number>;
 }
@@ -225,7 +226,7 @@ function referencesOf(
 export function buildDependencyGraph(store: ObjectStore, snapshotHash: Hash): DependencyGraph {
   const snapshot = getSnapshot(store, snapshotHash);
   const sheets = new Map<SheetId, SheetIndex>();
-  const sheetObjects = snapshot.sheetOrder.map((id) => getTyped(store, snapshot.sheets[id]!, 'sheet'));
+  const sheetObjects = snapshot.sheetOrder.map((id) => loadSheet(store, snapshot.sheets[id]!));
   for (const sheet of sheetObjects) {
     sheets.set(sheet.id, {
       rows: sheet.rows,

@@ -1,6 +1,7 @@
 import { canonicalize, type Json } from '../canonical';
 import { getTyped, type ObjectStore } from '../store';
-import type { CellData, Hash, SheetObject, SnapshotObject } from '../types';
+import { loadSheet, type Sheet } from '../sheets';
+import type { CellData, Hash, SnapshotObject } from '../types';
 import { diffBuckets } from '../cells';
 import { readSheet, toCellData } from '../workbook';
 import { diffAxis } from './axis';
@@ -57,8 +58,8 @@ function diffSheetObjects(
   store: ObjectStore,
   beforeHash: Hash,
   afterHash: Hash,
-  a: SheetObject,
-  b: SheetObject,
+  a: Sheet,
+  b: Sheet,
 ): SheetDiff | null {
   if (beforeHash === afterHash) return null;
 
@@ -120,8 +121,8 @@ export function diffSnapshots(store: ObjectStore, before: Hash, after: Hash): Wo
         store,
         x,
         y,
-        getTyped(store, x, 'sheet'),
-        getTyped(store, y, 'sheet'),
+        loadSheet(store, x),
+        loadSheet(store, y),
       );
       if (change) sheets.push(change);
     }

@@ -27,7 +27,7 @@ export function longestIncreasingSubsequence(seq: number[]): number[] {
   return out.reverse();
 }
 
-function sameList(a: string[], b: string[]): boolean {
+function sameList(a: readonly string[], b: readonly string[]): boolean {
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
   return true;
@@ -41,7 +41,7 @@ function sameList(a: string[], b: string[]): boolean {
  * This is a pure function of its two arguments, so inverting a change is the same as calling it
  * with the arguments swapped.
  */
-export function diffAxis(before: string[], after: string[]): AxisChange | null {
+export function diffAxis(before: readonly string[], after: readonly string[]): AxisChange | null {
   if (sameList(before, after)) return null;
 
   const beforeSet = new Set(before);

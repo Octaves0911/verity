@@ -8,6 +8,7 @@ import {
   updateBuckets,
   type CellHashEdit,
 } from './cells';
+import { loadSheet, putSheet, type Sheet } from './sheets';
 import { getTyped, type ObjectStore } from './store';
 import type {
   CellData,
@@ -17,7 +18,6 @@ import type {
   RowId,
   SheetData,
   SheetId,
-  SheetObject,
   SnapshotObject,
   WorkbookData,
 } from './types';
@@ -85,12 +85,11 @@ export function writeSheetData(store: ObjectStore, sheet: SheetData): Hash {
     }
     entries.push({ rowId, colId, hash: store.put(toCellObject(cell)) });
   }
-  return store.put({
-    type: 'sheet',
+  return putSheet(store, {
     id: sheet.id,
     name: sheet.name,
-    rows: [...sheet.rows],
-    cols: [...sheet.cols],
+    rows: sheet.rows,
+    cols: sheet.cols,
     buckets: buildBuckets(store, entries),
   });
 }
@@ -114,7 +113,7 @@ export function writeWorkbook(store: ObjectStore, workbook: WorkbookData): Hash 
 }
 
 export function readSheet(store: ObjectStore, sheetHash: Hash): SheetData {
-  const sheet = getTyped(store, sheetHash, 'sheet');
+  const sheet = loadSheet(store, sheetHash);
   const cells: Record<string, CellData> = {};
   for (const { rowId, colId, hash } of cellEntries(store, sheet.buckets)) {
     cells[cellKey(rowId, colId)] = toCellData(getTyped(store, hash, 'cell'));
@@ -133,7 +132,7 @@ export function readWorkbook(store: ObjectStore, snapshotHash: Hash): WorkbookDa
 }
 
 /** Keys (`cellKey`) of every non-empty cell in a sheet, in no particular order. */
-export function sheetCellKeys(store: ObjectStore, sheet: SheetObject): string[] {
+export function sheetCellKeys(store: ObjectStore, sheet: Sheet): string[] {
   return [...cellEntries(store, sheet.buckets)].map((e) => cellKey(e.rowId, e.colId));
 }
 
@@ -169,11 +168,11 @@ export function getSnapshot(store: ObjectStore, snapshotHash: Hash): SnapshotObj
   return getTyped(store, snapshotHash, 'snapshot');
 }
 
-export function getSheet(store: ObjectStore, snapshotHash: Hash, sheetId: SheetId): SheetObject {
+export function getSheet(store: ObjectStore, snapshotHash: Hash, sheetId: SheetId): Sheet {
   const snapshot = getSnapshot(store, snapshotHash);
   const sheetHash = snapshot.sheets[sheetId];
   if (sheetHash === undefined) throw new Error(`Unknown sheet: ${sheetId}`);
-  return getTyped(store, sheetHash, 'sheet');
+  return loadSheet(store, sheetHash);
 }
 
 export function getCell(
@@ -197,13 +196,13 @@ function updateSheet(
   store: ObjectStore,
   snapshotHash: Hash,
   sheetId: SheetId,
-  update: (sheet: SheetObject) => SheetObject,
+  update: (sheet: Sheet) => Sheet,
 ): Hash {
   const snapshot = getSnapshot(store, snapshotHash);
   const sheetHash = snapshot.sheets[sheetId];
   if (sheetHash === undefined) throw new Error(`Unknown sheet: ${sheetId}`);
-  const next = update(getTyped(store, sheetHash, 'sheet'));
-  const nextHash = store.put(next);
+  const next = update(loadSheet(store, sheetHash));
+  const nextHash = putSheet(store, next);
   return store.put({ ...snapshot, sheets: { ...snapshot.sheets, [sheetId]: nextHash } });
 }
 

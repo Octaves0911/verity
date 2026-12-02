@@ -1,17 +1,18 @@
 import { canonicalize } from '../canonical';
 import { getTyped, hashObject, type ObjectStore } from '../store';
-import type { CellData, Hash, SheetObject } from '../types';
+import { loadSheet, putSheet, type Sheet } from '../sheets';
+import type { CellData, Hash } from '../types';
 import { dropColCells, dropRowCells, getCellHash, updateBuckets, type CellHashEdit } from '../cells';
 import { addSheet, cellKey, toCellObject } from '../workbook';
 import { DiffApplyError, type SheetModification, type WorkbookDiff } from './types';
 
-const sameList = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 function cellHash(cell: CellData | null): Hash | undefined {
   return cell === null ? undefined : hashObject(toCellObject(cell));
 }
 
-function applyToSheet(store: ObjectStore, sheet: SheetObject, change: SheetModification): SheetObject {
+function applyToSheet(store: ObjectStore, sheet: Sheet, change: SheetModification): Sheet {
   if (change.rows && !sameList(sheet.rows, change.rows.before)) {
     throw new DiffApplyError(`Rows of sheet "${sheet.name}" are not in the state this change expects`);
   }
@@ -114,7 +115,7 @@ export function applyDiff(store: ObjectStore, base: Hash, diff: WorkbookDiff): H
     if (change.kind !== 'modified') continue;
     const current = sheets[change.sheetId];
     if (current === undefined) throw new DiffApplyError(`Sheet ${change.sheetId} does not exist`);
-    sheets[change.sheetId] = store.put(applyToSheet(store, getTyped(store, current, 'sheet'), change));
+    sheets[change.sheetId] = putSheet(store, applyToSheet(store, loadSheet(store, current), change));
   }
 
   // Sheet order.

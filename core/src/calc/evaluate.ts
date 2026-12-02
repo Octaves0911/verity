@@ -3,8 +3,9 @@ import { formulaFromJson } from '../formula/refs';
 import { unsupportedFunctions } from '../formula/functions';
 import { renderFormula } from '../formula/render';
 import { createFormulaContext, type FormulaNode, type SheetLayout } from '../formula/types';
+import { loadSheet, type Sheet } from '../sheets';
 import { getTyped, type ObjectStore } from '../store';
-import type { ColId, Hash, RowId, SheetId, SheetObject } from '../types';
+import type { ColId, Hash, RowId, SheetId } from '../types';
 import { cellEntries } from '../cells';
 import { getSnapshot } from '../workbook';
 import { isValidName, parseNamedRange } from './named';
@@ -57,9 +58,7 @@ function toCalcValue(raw: unknown): CalcValue {
  */
 export function evaluateSnapshot(store: ObjectStore, snapshotHash: Hash): Evaluation {
   const snapshot = getSnapshot(store, snapshotHash);
-  const sheets: SheetObject[] = snapshot.sheetOrder.map((id) =>
-    getTyped(store, snapshot.sheets[id]!, 'sheet'),
-  );
+  const sheets: Sheet[] = snapshot.sheetOrder.map((id) => loadSheet(store, snapshot.sheets[id]!));
   const layouts: SheetLayout[] = sheets.map((sheet, i) => ({
     id: sheet.id,
     name: `sheet_${i}`,

@@ -27,3 +27,4 @@ export {
   type CellHashEntry,
 } from './cells';
 export * from './merge';
+export { loadSheet, putSheet, type Sheet } from './sheets';
