@@ -1,0 +1,15 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Run core tests on save",
+      "trigger": "PostFileSave",
+      "description": "Runs the engine test suite whenever a file in /core is saved.",
+      "matcher": "core/(src|test)/.*\\.ts$",
+      "action": {
+        "type": "command",
+        "command": "npm run test --workspace core"
+      }
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+@import 'tailwindcss';
+
+:root {
+  /* Ledger palette: warm paper, ink, and one accent for "changed". */
+  --paper: #faf6ee;
+  --ink: #1f1b16;
+  --muted: #6b6254;
+  --accent: #b45309;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #17140f;
+    --ink: #f1ebdd;
+    --muted: #a39a89;
+    --accent: #f59e0b;
+  }
+}
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.font-figures {
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
