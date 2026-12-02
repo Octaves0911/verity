@@ -10,3 +10,11 @@ export {
   type MergeOutcome,
   type MergePlan,
 } from './branch';
+export {
+  planRevert,
+  revertCommit,
+  type RevertCommitOptions,
+  type RevertOptions,
+  type RevertOutcome,
+  type RevertPlan,
+} from './revert';

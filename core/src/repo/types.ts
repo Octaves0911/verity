@@ -45,7 +45,10 @@ export type RepoErrorCode =
   | 'INVALID_BRANCH_NAME'
   | 'CANNOT_DELETE_CURRENT'
   | 'UNMERGED_BRANCH'
-  | 'COMMIT_NOT_FOUND';
+  | 'COMMIT_NOT_FOUND'
+  | 'NOT_IN_HISTORY'
+  | 'CANNOT_REVERT_ROOT'
+  | 'INVALID_PARENT';
 
 export class RepoError extends Error {
   constructor(
