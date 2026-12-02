@@ -13,7 +13,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest --run",
     "demo": "vite-node scripts/demo-history.ts",
-    "demo:semantic": "vite-node scripts/demo-semantic.ts"
+    "demo:semantic": "vite-node scripts/demo-semantic.ts",
+    "demo:merge": "vite-node scripts/demo-merge.ts"
   },
   "devDependencies": {
     "fast-check": "^3.23.0",

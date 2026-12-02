@@ -26,3 +26,4 @@ export {
   type CellHashChange,
   type CellHashEntry,
 } from './cells';
+export * from './merge';
