@@ -349,6 +349,14 @@ describe('mergeSnapshots: formulas that point at deleted rows', () => {
     expect(getCell(m.store, fixed.snapshot, sheet.id, sheet.rows[3]!, sheet.cols[1]!)).toEqual({ value: 0 });
   });
 
+  it('flags a whole-column formula edited on one side when the other side deleted that column', () => {
+    const { m, sheet, formulaAt } = formulaModel();
+    const ours = setCell(m.store, m.snapshot, sheet.id, sheet.rows[5]!, sheet.cols[2]!, formulaAt('=SUM(A:A)'));
+    const theirs = deleteCols(m.store, m.snapshot, sheet.id, [sheet.cols[0]!]);
+    const conflict = find(mergeSnapshots(m.store, m.snapshot, ours, theirs), 'dangling-reference');
+    expect(conflict).toMatchObject({ authoredBy: 'ours', targets: [{ row: null, col: sheet.cols[0] }] });
+  });
+
   it('does not flag a formula edited on the same side that deleted the row', () => {
     const { m, sheet, formulaAt } = formulaModel();
     const deleted = deleteRows(m.store, m.snapshot, sheet.id, [sheet.rows[2]!]);

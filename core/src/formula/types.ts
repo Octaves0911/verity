@@ -26,6 +26,10 @@ export type FormulaNode =
   | { t: 'empty' }
   | { t: 'ref'; sheet?: SheetId; row: RowId; col: ColId; absRow?: true; absCol?: true }
   | { t: 'range'; sheet?: SheetId; from: CellRef; to: CellRef }
+  /** Whole columns, as in `A:C`. */
+  | { t: 'cols'; sheet?: SheetId; from: ColId; to: ColId; absFrom?: true; absTo?: true }
+  /** Whole rows, as in `2:5`. */
+  | { t: 'rows'; sheet?: SheetId; from: RowId; to: RowId; absFrom?: true; absTo?: true }
   | { t: 'name'; v: string }
   | { t: 'unary'; op: '-' | '+'; arg: FormulaNode }
   | { t: 'pct'; arg: FormulaNode }

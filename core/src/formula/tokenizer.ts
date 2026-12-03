@@ -4,6 +4,8 @@ export type TokenKind =
   | 'ident'
   | 'qname'
   | 'cell'
+  | 'colrange'
+  | 'rowrange'
   | 'err'
   | 'op'
   | 'pct'
@@ -33,6 +35,9 @@ export class FormulaSyntaxError extends Error {
 
 // A1 reference. The lookahead keeps "LOG10(", "A1B" and "Q1!" from being read as cell references.
 const CELL = /^\$?[A-Za-z]{1,3}\$?[0-9]+(?![A-Za-z0-9_.(!])/;
+// Whole columns ("A:C", "$A:$B") and whole rows ("2:5"). Checked before cells and identifiers.
+const COL_RANGE = /^\$?[A-Za-z]{1,3}:\$?[A-Za-z]{1,3}(?![A-Za-z0-9_.(!])/;
+const ROW_RANGE = /^\$?[0-9]+:\$?[0-9]+(?![A-Za-z0-9_.])/;
 const IDENT = /^[A-Za-z_][A-Za-z0-9_.]*/;
 const NUMBER = /^(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?/;
 const ERROR = /^#(?:REF!|DIV\/0!|N\/A|VALUE!|NAME\?|NUM!|NULL!)/i;
@@ -98,6 +103,20 @@ export function tokenize(source: string): Token[] {
       if (!match) throw new FormulaSyntaxError('Unknown error literal', i);
       tokens.push({ kind: 'err', text: match[0].toUpperCase(), pos: i });
       i += match[0].length;
+      continue;
+    }
+
+    const colRange = COL_RANGE.exec(rest);
+    if (colRange) {
+      tokens.push({ kind: 'colrange', text: colRange[0], pos: i });
+      i += colRange[0].length;
+      continue;
+    }
+
+    const rowRange = ROW_RANGE.exec(rest);
+    if (rowRange) {
+      tokens.push({ kind: 'rowrange', text: rowRange[0], pos: i });
+      i += rowRange[0].length;
       continue;
     }
 

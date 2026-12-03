@@ -8,11 +8,14 @@ import {
   type FormulaNode,
 } from './types';
 
-/** A cell a formula points at, with the sheet resolved. */
+/**
+ * Something a formula points at, with the sheet resolved: a cell (row and column), or one end of
+ * a whole-row (`col` is null) or whole-column (`row` is null) reference.
+ */
 export interface FormulaTarget {
   sheet: SheetId;
-  row: RowId;
-  col: ColId;
+  row: RowId | null;
+  col: ColId | null;
 }
 
 /** Calls `visit` for every node in the tree, parents before children. */
@@ -40,11 +43,18 @@ export function collectTargets(ast: FormulaNode, ctx: FormulaContext): FormulaTa
   const targets: FormulaTarget[] = [];
   const add = (sheet: SheetId | undefined, ref: CellRef) =>
     targets.push({ sheet: sheet ?? ctx.currentSheetId, row: ref.row, col: ref.col });
+  const sheetOf = (sheet: SheetId | undefined) => sheet ?? ctx.currentSheetId;
   walkFormula(ast, (node) => {
     if (node.t === 'ref') add(node.sheet, node);
     else if (node.t === 'range') {
       add(node.sheet, node.from);
       add(node.sheet, node.to);
+    } else if (node.t === 'cols') {
+      targets.push({ sheet: sheetOf(node.sheet), row: null, col: node.from });
+      targets.push({ sheet: sheetOf(node.sheet), row: null, col: node.to });
+    } else if (node.t === 'rows') {
+      targets.push({ sheet: sheetOf(node.sheet), row: node.from, col: null });
+      targets.push({ sheet: sheetOf(node.sheet), row: node.to, col: null });
     }
   });
   return targets;
@@ -55,9 +65,15 @@ export function collectTargets(ast: FormulaNode, ctx: FormulaContext): FormulaTa
  * dangling references renders them as `#REF!`, and a merge treats them as a conflict.
  */
 export function findDanglingTargets(ast: FormulaNode, ctx: FormulaContext): FormulaTarget[] {
+  const seen = new Set<string>();
   return collectTargets(ast, ctx).filter((target) => {
+    const key = `${target.sheet}|${target.row}|${target.col}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
     const sheet = ctx.sheetById(target.sheet);
-    return !sheet || !sheet.rowIndex.has(target.row) || !sheet.colIndex.has(target.col);
+    if (!sheet) return true;
+    if (target.row !== null && !sheet.rowIndex.has(target.row)) return true;
+    return target.col !== null && !sheet.colIndex.has(target.col);
   });
 }
 
@@ -136,6 +152,17 @@ function validate(value: Json, path: string): FormulaNode {
       return isString(node.sheet)
         ? { t: 'range', sheet: node.sheet, from, to }
         : { t: 'range', from, to };
+    }
+    case 'cols':
+    case 'rows': {
+      if (!isString(node.from) || !isString(node.to)) {
+        throw new Error(`Invalid formula at ${path}: ${node.t} needs from and to IDs`);
+      }
+      const out: Extract<FormulaNode, { t: 'cols' | 'rows' }> = { t: node.t, from: node.from, to: node.to };
+      if (isString(node.sheet)) out.sheet = node.sheet;
+      if (node.absFrom === true) out.absFrom = true;
+      if (node.absTo === true) out.absTo = true;
+      return out;
     }
     case 'unary':
       if (node.op !== '-' && node.op !== '+') throw new Error(`Invalid formula at ${path}: bad op`);

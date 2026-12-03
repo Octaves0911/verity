@@ -405,6 +405,8 @@ export function setNamedRange(
   const snapshot = getSnapshot(store, snapshotHash);
   const namedRanges = { ...snapshot.namedRanges };
   if (definition === null) delete namedRanges[name];
-  else namedRanges[name] = definition;
+  // defineProperty, not assignment: a name such as "__proto__" must become an own key, not
+  // replace the object's prototype.
+  else Object.defineProperty(namedRanges, name, { value: definition, enumerable: true, writable: true, configurable: true });
   return store.put({ ...snapshot, namedRanges });
 }

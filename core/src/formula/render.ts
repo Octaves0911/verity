@@ -1,4 +1,4 @@
-import { formatAddress } from './address';
+import { colToLetters, formatAddress } from './address';
 import type { BinaryOp, CellRef, FormulaContext, FormulaNode, IndexedSheet } from './types';
 
 const BINARY_PRECEDENCE: Record<BinaryOp, number> = {
@@ -37,16 +37,30 @@ function precedence(node: FormulaNode): number {
  * Addresses are computed from the current layout. A reference whose row, column or sheet no
  * longer exists renders as `#REF!`.
  */
-export function renderFormula(ast: FormulaNode, ctx: FormulaContext): string {
-  return '=' + renderNode(ast, ctx);
+export interface RenderOptions {
+  /**
+   * Write a `"` inside a text literal as `CHAR(34)` instead of `""`. Needed for HyperFormula,
+   * which does not accept doubled quotes. Default false (Excel syntax).
+   */
+  quotesAsChar?: boolean;
 }
 
-function renderNode(node: FormulaNode, ctx: FormulaContext): string {
+export function renderFormula(ast: FormulaNode, ctx: FormulaContext, options: RenderOptions = {}): string {
+  return '=' + renderNode(ast, ctx, options);
+}
+
+function renderText(text: string, options: RenderOptions): string {
+  if (!options.quotesAsChar || !text.includes('"')) return `"${text.replace(/"/g, '""')}"`;
+  const parts = text.split('"').map((part) => `"${part}"`);
+  return `(${parts.join('&CHAR(34)&')})`;
+}
+
+function renderNode(node: FormulaNode, ctx: FormulaContext, options: RenderOptions): string {
   switch (node.t) {
     case 'num':
       return String(node.v);
     case 'str':
-      return `"${node.v.replace(/"/g, '""')}"`;
+      return renderText(node.v, options);
     case 'bool':
       return node.v ? 'TRUE' : 'FALSE';
     case 'err':
@@ -59,24 +73,27 @@ function renderNode(node: FormulaNode, ctx: FormulaContext): string {
       return renderRef(node.sheet, node, ctx) ?? '#REF!';
     case 'range':
       return renderRange(node.sheet, node.from, node.to, ctx) ?? '#REF!';
+    case 'cols':
+    case 'rows':
+      return renderLines(node, ctx) ?? '#REF!';
     case 'unary':
-      return node.op + wrapIf(node.arg, precedence(node.arg) < UNARY_PRECEDENCE, ctx);
+      return node.op + wrapIf(node.arg, precedence(node.arg) < UNARY_PRECEDENCE, ctx, options);
     case 'pct':
-      return wrapIf(node.arg, precedence(node.arg) < PERCENT_PRECEDENCE, ctx) + '%';
+      return wrapIf(node.arg, precedence(node.arg) < PERCENT_PRECEDENCE, ctx, options) + '%';
     case 'bin': {
       const p = BINARY_PRECEDENCE[node.op];
-      const left = wrapIf(node.left, precedence(node.left) < p, ctx);
+      const left = wrapIf(node.left, precedence(node.left) < p, ctx, options);
       // Operators are left-associative, so an equal-precedence right operand needs parentheses.
-      const right = wrapIf(node.right, precedence(node.right) <= p, ctx);
+      const right = wrapIf(node.right, precedence(node.right) <= p, ctx, options);
       return left + node.op + right;
     }
     case 'call':
-      return `${node.name}(${node.args.map((arg) => renderNode(arg, ctx)).join(',')})`;
+      return `${node.name}(${node.args.map((arg) => renderNode(arg, ctx, options)).join(',')})`;
   }
 }
 
-function wrapIf(node: FormulaNode, condition: boolean, ctx: FormulaContext): string {
-  const text = renderNode(node, ctx);
+function wrapIf(node: FormulaNode, condition: boolean, ctx: FormulaContext, options: RenderOptions): string {
+  const text = renderNode(node, ctx, options);
   return condition ? `(${text})` : text;
 }
 
@@ -105,6 +122,21 @@ function renderRef(sheetId: string | undefined, ref: CellRef, ctx: FormulaContex
   if (!sheet) return null;
   const text = address(ref, sheet);
   return text === null ? null : sheetPrefix(sheet, sheetId !== undefined) + text;
+}
+
+function renderLines(
+  node: Extract<FormulaNode, { t: 'cols' | 'rows' }>,
+  ctx: FormulaContext,
+): string | null {
+  const sheet = resolveSheet(node.sheet, ctx);
+  if (!sheet) return null;
+  const index = node.t === 'cols' ? sheet.colIndex : sheet.rowIndex;
+  const a = index.get(node.from);
+  const b = index.get(node.to);
+  if (a === undefined || b === undefined) return null;
+  const label = (i: number) => (node.t === 'cols' ? colToLetters(i) : String(i + 1));
+  const text = `${node.absFrom ? '$' : ''}${label(a)}:${node.absTo ? '$' : ''}${label(b)}`;
+  return sheetPrefix(sheet, node.sheet !== undefined) + text;
 }
 
 function renderRange(

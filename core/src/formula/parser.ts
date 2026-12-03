@@ -1,4 +1,4 @@
-import { parseAddress } from './address';
+import { lettersToCol, MAX_ROWS, parseAddress } from './address';
 import { FormulaSyntaxError, tokenize, type Token, type TokenKind } from './tokenizer';
 import type { BinaryOp, CellRef, FormulaContext, FormulaNode, IndexedSheet } from './types';
 
@@ -131,6 +131,9 @@ class Parser {
       }
       case 'cell':
         return this.parseReference(token, undefined);
+      case 'colrange':
+      case 'rowrange':
+        return this.parseLineRange(token, undefined);
       case 'qname':
         return this.parseQualified(token);
       case 'ident':
@@ -171,6 +174,11 @@ class Parser {
     if (!sheet) {
       throw new FormulaSyntaxError(`Unknown sheet "${sheetToken.text}"`, sheetToken.pos);
     }
+    const next = this.peek();
+    if (next.kind === 'colrange' || next.kind === 'rowrange') {
+      this.pos++;
+      return this.parseLineRange(next, sheet);
+    }
     const cell = this.expect('cell', 'a cell reference after "!"');
     return this.parseReference(cell, sheet);
   }
@@ -188,6 +196,35 @@ class Parser {
       return { t: 'range', ...sheetField, from, to: this.resolveCell(second, sheet) };
     }
     return { t: 'ref', ...sheetField, ...from };
+  }
+
+  /** Resolves "A:C" or "2:5" to the IDs of the first and last column or row. */
+  private parseLineRange(token: Token, qualifier: IndexedSheet | undefined): FormulaNode {
+    const sheet = qualifier ?? this.ctx.sheetById(this.ctx.currentSheetId);
+    if (!sheet) throw new FormulaSyntaxError('The current sheet is not part of the workbook', 0);
+    const sheetField = qualifier ? { sheet: qualifier.id } : {};
+    const [left, right] = token.text.split(':') as [string, string];
+    const absFrom = left.startsWith('$');
+    const absTo = right.startsWith('$');
+    const marks = { ...(absFrom ? { absFrom: true as const } : {}), ...(absTo ? { absTo: true as const } : {}) };
+    const strip = (part: string) => part.replace('$', '');
+
+    if (token.kind === 'colrange') {
+      const a = sheet.cols[lettersToCol(strip(left))];
+      const b = sheet.cols[lettersToCol(strip(right))];
+      if (a === undefined || b === undefined) {
+        throw new FormulaSyntaxError(`Columns ${token.text} are outside sheet "${sheet.name}"`, token.pos);
+      }
+      return { t: 'cols', ...sheetField, from: a, to: b, ...marks };
+    }
+    const first = Number(strip(left));
+    const last = Number(strip(right));
+    const a = first >= 1 && first <= MAX_ROWS ? sheet.rows[first - 1] : undefined;
+    const b = last >= 1 && last <= MAX_ROWS ? sheet.rows[last - 1] : undefined;
+    if (a === undefined || b === undefined) {
+      throw new FormulaSyntaxError(`Rows ${token.text} are outside sheet "${sheet.name}"`, token.pos);
+    }
+    return { t: 'rows', ...sheetField, from: a, to: b, ...marks };
   }
 
   private resolveCell(token: Token, sheet: IndexedSheet): CellRef {

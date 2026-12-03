@@ -63,6 +63,40 @@ describe('evaluateSnapshot', () => {
     expect(evaluateSnapshot(m.store, snap).getValue(a.sheet, a.row, a.col)).toBe('=1+2');
   });
 
+  it('regression: text and formula strings containing double quotes evaluate correctly', () => {
+    const m = new Model([
+      {
+        name: 'S',
+        rows: 3,
+        cols: 2,
+        cells: { A1: 'He said "yes"', A2: '=A1&" and ""no"""', A3: '="""quoted"""' },
+      },
+    ]);
+    const ev = evaluateSnapshot(m.store, m.snapshot);
+    const get = (address: string) => {
+      const a = m.addr('S', address);
+      return ev.getValue(a.sheet, a.row, a.col);
+    };
+    expect(get('A1')).toBe('He said "yes"');
+    expect(get('A2')).toBe('He said "yes" and "no"');
+    expect(get('A3')).toBe('"quoted"');
+  });
+
+  it('regression: keeps exact numbers (no rounding of tiny values or float sums)', () => {
+    const m = new Model([
+      { name: 'S', rows: 3, cols: 2, cells: { A1: -5e-324, A2: 1e-300, A3: '=0.1+0.2', B1: '=A2*1' } },
+    ]);
+    const ev = evaluateSnapshot(m.store, m.snapshot);
+    const get = (address: string) => {
+      const a = m.addr('S', address);
+      return ev.getValue(a.sheet, a.row, a.col);
+    };
+    expect(get('A1')).toBe(-5e-324);
+    expect(get('A2')).toBe(1e-300);
+    expect(get('B1')).toBe(1e-300);
+    expect(get('A3')).toBe(0.1 + 0.2);
+  });
+
   it('reports errors as values', () => {
     const m = new Model([
       { name: 'S', rows: 3, cols: 3, cells: { A1: '=1/0', A2: '=FANCYFUNC(1)', A3: '=A1+1' } },
@@ -141,6 +175,14 @@ describe('evaluateSnapshot', () => {
     const ev = evaluateSnapshot(m.store, snap);
     expect(ev.getValue(a.sheet, a.row, a.col)).toEqual({ error: '#VALUE!' });
     expect(ev.warnings[0]).toMatch(/unknown node type/);
+  });
+
+  it('computes whole-column and whole-row references', () => {
+    const m = new Model([
+      { name: 'S', rows: 4, cols: 4, cells: { A1: 1, A2: 2, A3: 3, B4: 10, C4: 20, D1: '=SUM(A:A)', D2: '=SUM(4:4)' } },
+    ]);
+    expect(valueAt(m, m.snapshot, 'S', 'D1')).toBe(6);
+    expect(valueAt(m, m.snapshot, 'S', 'D2')).toBe(30);
   });
 
   it('handles an empty workbook and sheets with no rows or columns', () => {

@@ -28,3 +28,4 @@ export {
 } from './cells';
 export * from './merge';
 export { loadSheet, putSheet, type Sheet } from './sheets';
+export * from './io';

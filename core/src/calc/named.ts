@@ -48,6 +48,8 @@ export function namedRangeToJson(def: NamedRangeDef): Json {
 /** Names the formula engine accepts: not cell-like, no spaces. */
 export function isValidName(name: string): boolean {
   return (
+    name.length <= 255 &&
+    name !== '__proto__' &&
     /^[A-Za-z_][A-Za-z0-9_.]*$/.test(name) &&
     !/^[A-Za-z]{1,3}[0-9]+$/.test(name) &&
     !/^(true|false)$/i.test(name) &&

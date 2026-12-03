@@ -79,6 +79,16 @@ describe('DependencyGraph', () => {
     expect(g.precedentsOf(a1).size).toBe(1);
   });
 
+  it('treats whole columns and rows as dependencies', () => {
+    const m = new Model([
+      { name: 'S', rows: 5, cols: 4, cells: { A1: 1, A4: 2, B2: 3, D1: '=SUM(A:A)', D2: '=SUM(2:2)' } },
+    ]);
+    const g = buildDependencyGraph(m.store, m.snapshot);
+    expect(keys(g.directDependents(m.addr('S', 'A4')))).toEqual(keys([m.addr('S', 'D1')]));
+    expect(keys(g.directDependents(m.addr('S', 'B2')))).toEqual(keys([m.addr('S', 'D2')]));
+    expect(g.precedentsOf(m.addr('S', 'D1')).size).toBe(5);
+  });
+
   it('treats named ranges as dependencies', () => {
     const named = new Model([
       { name: 'S', rows: 5, cols: 3, cells: { A1: 1, A2: 2, B1: '=SUM(prices)' } },

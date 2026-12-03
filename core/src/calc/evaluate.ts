@@ -36,16 +36,25 @@ export interface Evaluation {
   unsupportedFunctions: string[];
 }
 
-/** Text that the engine would otherwise read as a number, date, boolean or formula. */
+/**
+ * Text cells go to the engine with a leading apostrophe, which it reads as "this is text" and
+ * strips. Without it, text such as "123", "TRUE", "1/2/2020" or "=A1" would be converted.
+ */
 function textContent(text: string): RawCellContent {
-  const plain = /^[A-Za-z][A-Za-z ,.'()&/_-]*$/.test(text) && !/^(true|false)$/i.test(text);
-  return plain ? text : `="${text.replace(/"/g, '""')}"`;
+  return `'${text}`;
 }
+
+/**
+ * Engine settings. Smart rounding is off: it rounds results to 14 digits and turns very small
+ * numbers into blanks, while we want exactly the value that was stored or calculated.
+ */
+const ENGINE_CONFIG = { licenseKey: 'gpl-v3', smartRounding: false } as const;
 
 function toCalcValue(raw: unknown): CalcValue {
   if (raw instanceof DetailedCellError) return { error: raw.value };
   if (raw === undefined || raw === null) return null;
-  if (typeof raw === 'number' || typeof raw === 'string' || typeof raw === 'boolean') return raw;
+  if (typeof raw === 'number') return Number.isFinite(raw) ? raw : { error: '#NUM!' };
+  if (typeof raw === 'string' || typeof raw === 'boolean') return raw;
   return { error: '#VALUE!' };
 }
 
@@ -91,7 +100,7 @@ export function evaluateSnapshot(store: ObjectStore, snapshotHash: Hash): Evalua
         }
         if (ast) {
           for (const name of unsupportedFunctions(ast)) unsupported.add(name);
-          grid[r]![c] = renderFormula(ast, ctx);
+          grid[r]![c] = renderFormula(ast, ctx, { quotesAsChar: true });
         } else {
           grid[r]![c] = '=#VALUE!';
         }
@@ -115,7 +124,10 @@ export function evaluateSnapshot(store: ObjectStore, snapshotHash: Hash): Evalua
     }
     if (def.kind === 'value') {
       const v = def.value;
-      const expression = typeof v === 'string' ? `="${v.replace(/"/g, '""')}"` : `=${v === null ? '""' : String(v)}`;
+      const expression =
+        typeof v === 'string'
+          ? renderFormula({ t: 'str', v }, createFormulaContext([], ''), { quotesAsChar: true })
+          : `=${v === null ? '""' : String(v)}`;
       namedExpressions.push({ name, expression });
     } else if (wholeCtx) {
       const text = renderFormula(
@@ -134,10 +146,10 @@ export function evaluateSnapshot(store: ObjectStore, snapshotHash: Hash): Evalua
 
   let engine: HyperFormula;
   try {
-    engine = HyperFormula.buildFromSheets(input, { licenseKey: 'gpl-v3' }, namedExpressions);
+    engine = HyperFormula.buildFromSheets(input, ENGINE_CONFIG, namedExpressions);
   } catch (error) {
     warnings.push(`Named ranges were ignored: ${(error as Error).message}`);
-    engine = HyperFormula.buildFromSheets(input, { licenseKey: 'gpl-v3' }, []);
+    engine = HyperFormula.buildFromSheets(input, ENGINE_CONFIG, []);
   }
 
   const values = new Map<SheetId, CalcValue[][]>();

@@ -17,7 +17,11 @@ export interface CellAddr {
 /** What a formula points at: one cell, or a rectangle (corners as written, order not normalized). */
 export type Reference =
   | ({ kind: 'cell' } & CellAddr)
-  | { kind: 'range'; sheet: SheetId; from: CellRef; to: CellRef };
+  | { kind: 'range'; sheet: SheetId; from: CellRef; to: CellRef }
+  /** Every row of the columns `from` to `to`. */
+  | { kind: 'cols'; sheet: SheetId; from: ColId; to: ColId }
+  /** Every column of the rows `from` to `to`. */
+  | { kind: 'rows'; sheet: SheetId; from: RowId; to: RowId };
 
 export const addrKey = (a: CellAddr): string => `${a.sheet}|${a.row}|${a.col}`;
 
@@ -83,9 +87,19 @@ export class DependencyGraph {
     }
   }
 
-  private rectOf(ref: { sheet: SheetId; from: CellRef; to: CellRef }): Rect | null {
+  private rectOf(ref: Exclude<Reference, { kind: 'cell' }>): Rect | null {
     const sheet = this.sheets.get(ref.sheet);
     if (!sheet) return null;
+    if (ref.kind === 'cols' || ref.kind === 'rows') {
+      const index = ref.kind === 'cols' ? sheet.colIndex : sheet.rowIndex;
+      const a = index.get(ref.from);
+      const b = index.get(ref.to);
+      if (a === undefined || b === undefined) return null;
+      const [lo, hi] = [Math.min(a, b), Math.max(a, b)];
+      return ref.kind === 'cols'
+        ? { sheet: ref.sheet, r0: 0, r1: sheet.rows.length - 1, c0: lo, c1: hi }
+        : { sheet: ref.sheet, r0: lo, r1: hi, c0: 0, c1: sheet.cols.length - 1 };
+    }
     const a = sheet.rowIndex.get(ref.from.row);
     const b = sheet.rowIndex.get(ref.to.row);
     const c = sheet.colIndex.get(ref.from.col);
@@ -210,6 +224,8 @@ function referencesOf(
       refs.push({ kind: 'cell', sheet: node.sheet ?? currentSheet, row: node.row, col: node.col });
     } else if (node.t === 'range') {
       refs.push({ kind: 'range', sheet: node.sheet ?? currentSheet, from: node.from, to: node.to });
+    } else if (node.t === 'cols' || node.t === 'rows') {
+      refs.push({ kind: node.t, sheet: node.sheet ?? currentSheet, from: node.from, to: node.to });
     } else if (node.t === 'name') {
       const def = names.get(node.v.toLowerCase());
       if (def?.kind === 'range') {

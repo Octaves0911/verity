@@ -2,7 +2,7 @@ export * from './address';
 export * from './types';
 export { FormulaSyntaxError, tokenize, type Token, type TokenKind } from './tokenizer';
 export { parseFormula, type ParseResult } from './parser';
-export { renderFormula } from './render';
+export { renderFormula, type RenderOptions } from './render';
 export {
   collectFunctionNames,
   collectTargets,

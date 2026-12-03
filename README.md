@@ -12,7 +12,8 @@ editor, and change proposals (pull requests). AI explains changes but never alte
 | ---------- | ------------------------------------------------------------------------ |
 | `/core`    | Pure TypeScript engine: objects, diff, merge, revert. No UI or AI imports. |
 | `/app`     | Next.js web app (grid, history, diff, merge, proposals).                  |
-| `/samples` | Synthetic sample workbooks.                                               |
+| `/samples` | Synthetic sample workbooks (`npm run samples --workspace core` rebuilds them). |
+| `/vendor`  | SheetJS 0.20.3 tarball. The npm registry copy (0.18.5) has unfixed advisories, so the fixed build is vendored as SheetJS recommends. |
 | `/.kiro`   | Kiro specs, steering and hooks. Must stay tracked.                        |
 
 ## Getting started
@@ -22,6 +23,13 @@ npm install
 npm test          # runs engine and app tests
 npm run dev       # starts the web app at http://localhost:3000
 ```
+
+## Import and export
+
+`.xlsx`, `.xlsm`, `.csv` and `.tsv` files can be imported. Nothing in a file is run: macros are
+removed and CSV text starting with `=` stays text. Anything that cannot be imported exactly
+(charts, pivot tables, external links, table references, ...) is listed in the import report
+instead of being dropped silently. Limits: 50 MB per file, 5 million cells, 200,000 rows per sheet.
 
 ## Status
 

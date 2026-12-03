@@ -75,6 +75,10 @@ describe('parseFormula', () => {
       '=NOW()',
       '=rate*A1',
       '=#REF!+1',
+      '=SUM(A:A)',
+      '=SUM($B:$C)+SUM(2:$4)',
+      "=SUM('My Sheet'!A:B)",
+      '=COUNTA(Budget!3:3)',
     ]) {
       expect(roundTrip(text)).toBe(text);
     }
@@ -147,6 +151,50 @@ describe('parseFormula', () => {
         expect(result.position).toBeGreaterThanOrEqual(0);
       }
     }
+  });
+});
+
+describe('whole columns and rows', () => {
+  it('stores whole-column and whole-row references as IDs', () => {
+    expect(parse('=SUM(B:C)')).toEqual({
+      t: 'call',
+      name: 'SUM',
+      args: [{ t: 'cols', from: budget.cols[1], to: budget.cols[2] }],
+    });
+    expect(parse('=SUM($2:5)')).toMatchObject({
+      args: [{ t: 'rows', from: budget.rows[1], to: budget.rows[4], absFrom: true }],
+    });
+  });
+
+  it('follows column inserts and deletes', () => {
+    const ast = parse('=SUM(B:C)');
+    const inserted = { ...budget, cols: ['NEWCOL', ...budget.cols] };
+    expect(renderFormula(ast, createFormulaContext([inserted], budget.id))).toBe('=SUM(C:D)');
+    const deleted = { ...budget, cols: budget.cols.filter((id) => id !== budget.cols[2]) };
+    const ctxDeleted = createFormulaContext([deleted], budget.id);
+    expect(renderFormula(ast, ctxDeleted)).toBe('=SUM(#REF!)');
+    expect(findDanglingTargets(ast, ctxDeleted)).toEqual([
+      { sheet: budget.id, row: null, col: budget.cols[2] },
+    ]);
+  });
+
+  it('rejects columns and rows outside the sheet', () => {
+    expect(parseFormula('=SUM(A:ZZ)', ctx)).toMatchObject({ ok: false, error: expect.stringMatching(/outside/) });
+    expect(parseFormula('=SUM(1:999)', ctx)).toMatchObject({ ok: false, error: expect.stringMatching(/outside/) });
+  });
+
+  it('does not confuse line ranges with cells, names or functions', () => {
+    expect(tokenize('A1:B2').map((t) => t.kind)).toEqual(['cell', 'colon', 'cell', 'eof']);
+    expect(tokenize('A:B').map((t) => t.kind)).toEqual(['colrange', 'eof']);
+    expect(tokenize('2:3').map((t) => t.kind)).toEqual(['rowrange', 'eof']);
+    expect(tokenize('LOG10(1)').map((t) => t.kind)).toEqual(['ident', 'lp', 'num', 'rp', 'eof']);
+    expect(tokenize('1.5:2').map((t) => t.kind)[0]).toBe('num');
+  });
+
+  it('round-trips through JSON validation', () => {
+    const ast = parse("=SUM('My Sheet'!$A:B)+SUM(3:4)");
+    expect(formulaFromJson(JSON.parse(JSON.stringify(formulaToJson(ast))))).toEqual(ast);
+    expect(() => formulaFromJson({ t: 'cols', from: 'x' })).toThrow(/from and to/);
   });
 });
 

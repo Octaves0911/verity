@@ -59,6 +59,29 @@ const rangeNodeArb: fc.Arbitrary<FormulaNode> = sheetChoiceArb.chain((sheet) =>
   ),
 );
 
+const lineNodeArb: fc.Arbitrary<FormulaNode> = fc
+  .record({
+    sheet: sheetChoiceArb,
+    kind: fc.constantFrom('cols' as const, 'rows' as const),
+    a: fc.nat(MAX_ROW),
+    b: fc.nat(MAX_ROW),
+    absFrom: fc.boolean(),
+    absTo: fc.boolean(),
+  })
+  .map(({ sheet, kind, a, b, absFrom, absTo }) => {
+    const layout = sheet ?? budget;
+    const ids = kind === 'cols' ? layout.cols : layout.rows;
+    const node: Extract<FormulaNode, { t: 'cols' | 'rows' }> = {
+      t: kind,
+      from: ids[a % (kind === 'cols' ? MAX_COL + 1 : MAX_ROW + 1)]!,
+      to: ids[b % (kind === 'cols' ? MAX_COL + 1 : MAX_ROW + 1)]!,
+    };
+    if (sheet) node.sheet = sheet.id;
+    if (absFrom) node.absFrom = true;
+    if (absTo) node.absTo = true;
+    return node;
+  });
+
 const leafArb: fc.Arbitrary<FormulaNode> = fc.oneof(
   fc
     .double({ min: 0, max: 1e30, noNaN: true, noDefaultInfinity: true })
@@ -69,6 +92,7 @@ const leafArb: fc.Arbitrary<FormulaNode> = fc.oneof(
   fc.constantFrom('rate', 'nm_tax', 'x.y').map((v) => ({ t: 'name' as const, v })),
   refNodeArb,
   rangeNodeArb,
+  lineNodeArb,
 );
 
 const BINARY_OPS = ['+', '-', '*', '/', '^', '&', '=', '<>', '<', '>', '<=', '>='] as const;
@@ -128,8 +152,8 @@ describe('formula property tests', () => {
         // Cells the formula points at must survive the edits (deleting them is a different case).
         const protectedIds = new Set<string>();
         for (const target of collectTargets(ast, originalCtx)) {
-          protectedIds.add(`${target.sheet}|${target.row}`);
-          protectedIds.add(`${target.sheet}|${target.col}`);
+          if (target.row !== null) protectedIds.add(`${target.sheet}|${target.row}`);
+          if (target.col !== null) protectedIds.add(`${target.sheet}|${target.col}`);
         }
 
         const store = new MemoryObjectStore();
