@@ -66,6 +66,49 @@ function locator(after: SheetLayout[], before: SheetLayout[]): Locator {
   };
 }
 
+/** Longest row label passed on. */
+const LABEL_LIMIT = 48;
+
+/**
+ * What a cell is about: the nearest text to its left in the same row (a row label such as
+ * "Runway (months)") and the nearest text above it in the same column (a header such as
+ * "Cash at end").
+ */
+function labeller(layouts: SheetLayout[], ev: Evaluation) {
+  const byId = new Map(
+    layouts.map((l) => [
+      l.id,
+      {
+        layout: l,
+        rows: new Map(l.rows.map((id, i) => [id, i])),
+        cols: new Map(l.cols.map((id, i) => [id, i])),
+      },
+    ]),
+  );
+  const text = (v: CalcValue): string | undefined => {
+    if (typeof v !== 'string' || v.trim() === '') return undefined;
+    const t = v.trim().replace(/\s+/g, ' ');
+    return t.length > LABEL_LIMIT ? `${t.slice(0, LABEL_LIMIT - 1)}…` : t;
+  };
+  return (sheetId: string, rowId: string, colId: string): { label?: string; header?: string } => {
+    const entry = byId.get(sheetId);
+    const col = entry?.cols.get(colId);
+    const row = entry?.rows.get(rowId);
+    if (!entry || col === undefined || row === undefined) return {};
+    const { layout } = entry;
+    const out: { label?: string; header?: string } = {};
+    for (let c = col - 1; c >= 0 && out.label === undefined; c--) {
+      const t = text(ev.getValue(sheetId, rowId, layout.cols[c]!));
+      if (t !== undefined) out.label = t;
+    }
+    for (let r = row - 1; r >= 0 && out.header === undefined; r--) {
+      const t = text(ev.getValue(sheetId, layout.rows[r]!, colId));
+      if (t !== undefined) out.header = t;
+    }
+    return out;
+  };
+}
+
 const show = (value: CalcValue, cell: CellData | null) =>
   cell === null && value === null ? '' : formatValue(value, cell?.format);
 
@@ -73,6 +116,14 @@ const show = (value: CalcValue, cell: CellData | null) =>
 export function buildCompare(store: ObjectStore, before: Hash, after: Hash): CompareView {
   const a = assessChange(store, before, after);
   const where = locator(a.after.layouts, a.before.layouts);
+  const labelAfter = labeller(a.after.layouts, a.after.evaluation);
+  const labelBefore = labeller(a.before.layouts, a.before.evaluation);
+  const label = (sheetId: string, rowId: string, colId: string) => {
+    const now = labelAfter(sheetId, rowId, colId);
+    return now.label !== undefined || now.header !== undefined
+      ? now
+      : labelBefore(sheetId, rowId, colId);
+  };
   const value = (ev: Evaluation, sheetId: string, rowId: string, colId: string) =>
     ev.getValue(sheetId, rowId, colId);
   let truncated = false;
@@ -142,6 +193,7 @@ export function buildCompare(store: ObjectStore, before: Hash, after: Hash): Com
         delta,
         percent: delta !== null && was !== 0 ? delta / Math.abs(was as number) : null,
         depth: 0,
+        ...label(change.sheetId, cell.rowId, cell.colId),
       });
     }
   }
@@ -191,6 +243,7 @@ export function buildCompare(store: ObjectStore, before: Hash, after: Hash): Com
         ? graph.directDependents({ sheet: change.sheetId, row: change.rowId, col: change.colId })
             .length === 0
         : false,
+      ...label(change.sheetId, change.rowId, change.colId),
     });
   }
 

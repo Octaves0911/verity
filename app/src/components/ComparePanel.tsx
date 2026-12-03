@@ -1,5 +1,6 @@
 'use client';
 
+import { Narration } from './Narration';
 import { useEffect, useMemo, useState } from 'react';
 import type {
   CompareView,
@@ -249,6 +250,8 @@ export function ComparePanel(props: ComparePanelProps) {
               {plural(view.counts.impacted, 'calculated cell')} moved
               {view.risks.length ? `, ${plural(view.risks.length, 'thing')} to check` : ''}.
             </p>
+
+            <Narration view={view} />
 
             {view.risks.length > 0 && (
               <section aria-labelledby="risks-heading" className="space-y-1">

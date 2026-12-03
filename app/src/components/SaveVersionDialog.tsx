@@ -4,6 +4,9 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { ChangeSummary } from '@/engine/api';
 import { engine } from '@/engine/client';
 import { describeSheetChange, plural } from '@/lib/describe';
+import { aiAvailable, explain, type Explanation } from '@/ai/explain';
+import { aiSettings } from '@/lib/settings';
+import { ExplanationNotes, SourceBadge } from './Narration';
 
 export interface SaveVersionDialogProps {
   open: boolean;
@@ -21,6 +24,10 @@ export function SaveVersionDialog({ open, scenario, onSaved, onCancel }: SaveVer
   const [body, setBody] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** Whether "Draft with AI" is offered, and the draft shown while it is untouched. */
+  const [canDraft, setCanDraft] = useState(false);
+  const [drafting, setDrafting] = useState(false);
+  const [draft, setDraft] = useState<Explanation | null>(null);
 
   useEffect(() => {
     const dialog = ref.current;
@@ -31,6 +38,9 @@ export function SaveVersionDialog({ open, scenario, onSaved, onCancel }: SaveVer
       setError(null);
       setBody('');
       setMessage('');
+      setDraft(null);
+      setCanDraft(false);
+      if (aiSettings().enabled) void aiAvailable().then(setCanDraft);
       void engine
         .changeSummary()
         .then((s) => {
@@ -54,6 +64,24 @@ export function SaveVersionDialog({ open, scenario, onSaved, onCancel }: SaveVer
       setError((e as Error).message);
     } finally {
       setBusy(false);
+    }
+  };
+
+  /** Asks AI for a message. It only fills the fields; saving still needs the user's click. */
+  const draftWithAi = async () => {
+    setDrafting(true);
+    setError(null);
+    try {
+      const view = await engine.compare({ kind: 'branch', name: scenario }, { kind: 'working' });
+      const result = await explain(view, 'message', aiSettings());
+      const [first = '', ...rest] = result.text.split('\n');
+      setMessage(first.trim().slice(0, 200));
+      setBody(rest.join('\n').trim());
+      setDraft(result);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setDrafting(false);
     }
   };
 
@@ -136,20 +164,42 @@ export function SaveVersionDialog({ open, scenario, onSaved, onCancel }: SaveVer
             value={message}
             maxLength={200}
             required
-            onChange={(e) => setMessage(e.target.value)}
+            onChange={(e) => {
+              setMessage(e.target.value);
+              setDraft(null);
+            }}
             aria-describedby="message-help"
           />
           <span id="message-help" className="block" style={{ color: 'var(--muted)' }}>
             A short line saying what changed and why. A suggestion is filled in; edit it freely.
           </span>
         </label>
+        {(canDraft || draft) && (
+          <div className="flex flex-wrap items-center gap-2 text-sm" data-testid="ai-draft">
+            {canDraft && (
+              <button
+                type="button"
+                className="btn"
+                disabled={drafting || !summary || summary.empty}
+                onClick={() => void draftWithAi()}
+              >
+                {drafting ? 'Drafting…' : '✦ Draft with AI'}
+              </button>
+            )}
+            {draft && <SourceBadge explanation={draft} />}
+            {draft && <ExplanationNotes explanation={draft} />}
+          </div>
+        )}
         <label className="block space-y-1 text-sm">
           <span className="font-medium">Details (optional)</span>
           <textarea
             className="field w-full"
             rows={3}
             value={body}
-            onChange={(e) => setBody(e.target.value)}
+            onChange={(e) => {
+              setBody(e.target.value);
+              setDraft(null);
+            }}
           />
         </label>
 

@@ -24,6 +24,7 @@ import { HistoryPanel } from './HistoryPanel';
 import { MergeScreen } from './MergeScreen';
 import { RevertScreen } from './RevertScreen';
 import { ProposalsScreen } from './ProposalsScreen';
+import { AiSettingsDialog } from './AiSettingsDialog';
 import { ScenarioCompareScreen } from './ScenarioCompareScreen';
 import { ImportReportPanel } from './ImportReportPanel';
 import { SaveVersionDialog } from './SaveVersionDialog';
@@ -116,6 +117,7 @@ export function Editor({ workbookId }: { workbookId: string }) {
   /** Whether the "compare scenarios" screen is open. */
   const [comparingScenarios, setComparingScenarios] = useState(false);
   const [proposalsOpen, setProposalsOpen] = useState(false);
+  const [aiSettingsOpen, setAiSettingsOpen] = useState(false);
   /** The change proposal being merged, while the merge screen is open for it. */
   const [mergingProposal, setMergingProposal] = useState<{
     id: string;
@@ -756,6 +758,9 @@ export function Editor({ workbookId }: { workbookId: string }) {
           onRecoverDiscarded={recoverDiscarded}
         />
         <div className="ml-auto flex items-center gap-2">
+          <button type="button" className="btn" onClick={() => setAiSettingsOpen(true)}>
+            AI settings
+          </button>
           <button
             type="button"
             className="btn"
@@ -1031,6 +1036,7 @@ export function Editor({ workbookId }: { workbookId: string }) {
         </span>
       </footer>
 
+      <AiSettingsDialog open={aiSettingsOpen} onClose={() => setAiSettingsOpen(false)} />
       <SaveVersionDialog
         open={saving !== null}
         scenario={state.head.kind === 'branch' ? state.head.name : ''}

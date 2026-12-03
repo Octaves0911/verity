@@ -173,6 +173,10 @@ export interface DiffCellView {
   depth: number | null;
   /** A final result: no other formula uses this cell (for example the runway in months). */
   isOutput?: boolean;
+  /** The nearest text to the left in the same row (for example "Runway (months)"), if any. */
+  label?: string;
+  /** The nearest text above in the same column (for example "Cash at end"), if any. */
+  header?: string;
 }
 
 export interface DiffSheetView {

@@ -21,5 +21,7 @@ export default defineConfig({
     url: `http://localhost:${PORT}/lab`,
     reuseExistingServer: false,
     timeout: 60_000,
+    // Never call a real AI from tests: the AI tests stand in for /api/ai themselves.
+    env: { VERITY_AI_DISABLED: '1' },
   },
 });

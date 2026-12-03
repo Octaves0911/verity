@@ -5,6 +5,7 @@ import type { ProposalSummary, ProposalView, WorkbookState } from '@/engine/api'
 import { engine } from '@/engine/client';
 import { plural, relativeTime } from '@/lib/describe';
 import { OutcomeSection } from './ConflictParts';
+import { Narration } from './Narration';
 
 export interface ProposalsScreenProps {
   state: WorkbookState;
@@ -312,6 +313,9 @@ export function ProposalsScreen({ state, onClose, onMerge, onGoTo }: ProposalsSc
                               : 'It combines without conflicts.'
                           }`}
                   </p>
+                  {view.review.changes && (
+                    <Narration view={view.review.changes} title="Summary for reviewers" />
+                  )}
                   {view.review.changes && (
                     <OutcomeSection
                       title={`What merging changes in ${view.target}`}
