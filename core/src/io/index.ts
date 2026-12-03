@@ -4,6 +4,7 @@ import { importXlsx, type ImportOptions, type ImportResult } from './xlsx-import
 import { looksLikeZip } from './zip';
 
 export * from './report';
+export { formatValue } from './format';
 export { looksLikeZip, readZipDirectory, type ZipEntryInfo } from './zip';
 export { importXlsx, type ImportOptions, type ImportResult } from './xlsx-import';
 export { escapeOoxmlText, excelSheetNames, exportXlsx, type ExportReport, type XlsxExport } from './xlsx-export';

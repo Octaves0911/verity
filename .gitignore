@@ -5,6 +5,8 @@ out/
 coverage/
 test-results/
 playwright-report/
+# Copied from /samples at build time.
+app/public/samples/
 *.tsbuildinfo
 .env
 .env.*

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { importFile } from '@verity/core';
 import { ENGINE_METHODS, type AsyncEngine } from '../src/engine/api';
 import { connect, EngineError, serve, type RpcPort } from '../src/engine/rpc';
-import { freshDatabaseName, openTab, sleep, type Tab } from './helpers';
+import { freshDatabaseName, openTab, type Tab } from './helpers';
 
 const tabs: Tab[] = [];
 afterEach(() => tabs.splice(0).forEach((tab) => tab.close()));
@@ -47,12 +47,11 @@ describe('engine service through the worker boundary', () => {
     expect((await engine.getSheet(sheetId, { row0: 1, row1: 2, col0: 0, col1: 0 })).cells.map((c) => c.row)).toEqual([1, 2]);
   });
 
-  it('saves edits automatically, and brings them back after a reload', async () => {
+  it('saves an edit before answering, so a reload right after it loses nothing', async () => {
     const name = freshDatabaseName();
     const first = tab(name);
     const { state, sheetId } = await blankWorkbook(first);
     await first.setCells(sheetId, [{ row: 0, col: 0, input: '42' }]);
-    await sleep(80); // longer than the autosave delay
 
     // A new tab is a fresh worker with nothing in memory, like a page reload.
     const reloaded = tab(name);
@@ -63,7 +62,7 @@ describe('engine service through the worker boundary', () => {
 
   it('saves a version before answering, so it survives a reload', async () => {
     const name = freshDatabaseName();
-    const first = tab(name, { autosaveDelayMs: 60_000 });
+    const first = tab(name);
     const { state, sheetId } = await blankWorkbook(first);
     await first.setCells(sheetId, [{ row: 0, col: 0, input: '5' }]);
     const { state: after } = await first.commit({ message: 'Add cash' });
@@ -79,7 +78,6 @@ describe('engine service through the worker boundary', () => {
     const name = freshDatabaseName();
     let failNext = false;
     const first = tab(name, {
-      autosaveDelayMs: 60_000,
       saveHooks: () => ({
         afterObjectsWritten: () => {
           if (failNext) throw new Error('disk full');
@@ -105,8 +103,28 @@ describe('engine service through the worker boundary', () => {
     expect((await reloaded.log()).map((i) => i.message)).toEqual(['Kept', 'Start tracking']);
   });
 
+  it('an edit whose save fails is not kept, and the next one works', async () => {
+    let fail = false;
+    const engine = tab(freshDatabaseName(), {
+      saveHooks: () => ({
+        afterObjectsWritten: () => {
+          if (fail) throw new Error('quota exceeded');
+        },
+      }),
+    });
+    const { sheetId } = await blankWorkbook(engine);
+    fail = true;
+    await expect(engine.setCells(sheetId, [{ row: 0, col: 0, input: '1' }])).rejects.toThrow('quota exceeded');
+    const state = await engine.getState();
+    expect(state).toMatchObject({ dirty: false, canUndo: false, saveError: { message: 'quota exceeded' } });
+    expect((await engine.getSheet(sheetId)).cells).toEqual([]);
+    fail = false;
+    const ok = await engine.setCells(sheetId, [{ row: 0, col: 0, input: '2' }]);
+    expect(ok.state).toMatchObject({ dirty: true, saveError: null });
+  });
+
   it('runs calls in order, so a version includes edits sent just before it', async () => {
-    const engine = tab(freshDatabaseName(), { autosaveDelayMs: 60_000 });
+    const engine = tab(freshDatabaseName());
     const { sheetId } = await blankWorkbook(engine);
     const edit = engine.setCells(sheetId, [{ row: 0, col: 0, input: '7' }]);
     const saved = engine.commit({ message: 'Includes the edit' });
@@ -145,14 +163,15 @@ describe('engine service through the worker boundary', () => {
 
   it('notices when another tab changed the workbook, instead of overwriting it', async () => {
     const name = freshDatabaseName();
-    const a = tab(name, { autosaveDelayMs: 60_000 });
+    const a = tab(name);
     const { state, sheetId } = await blankWorkbook(a);
-    const b = tab(name, { autosaveDelayMs: 60_000 });
+    const b = tab(name);
     await b.openWorkbook(state.workbookId);
 
     await a.createBranch('From tab A');
-    await b.setCells(sheetId, [{ row: 0, col: 0, input: '1' }]);
-    await expect(b.commit({ message: 'From tab B' })).rejects.toMatchObject({ code: 'CHANGED_ELSEWHERE' });
+    // Tab B's edit is refused as it is saved, and not kept in memory either.
+    await expect(b.setCells(sheetId, [{ row: 0, col: 0, input: '1' }])).rejects.toMatchObject({ code: 'CHANGED_ELSEWHERE' });
+    expect((await b.getState()).dirty).toBe(false);
 
     const fresh = tab(name);
     const reopened = await fresh.openWorkbook(state.workbookId);
@@ -160,7 +179,7 @@ describe('engine service through the worker boundary', () => {
   });
 
   it('imports a file, branches, merges, undoes and exports through the same API', async () => {
-    const engine = tab(freshDatabaseName(), { autosaveDelayMs: 60_000 });
+    const engine = tab(freshDatabaseName());
     await engine.setAuthor({ name: 'Aman' });
     const bytes = new Uint8Array(readFileSync(join(__dirname, '..', '..', 'samples', 'startup-runway.xlsx')));
     const { state, report } = await engine.createWorkbook({ name: 'Runway', source: { fileName: 'startup-runway.xlsx', bytes } });

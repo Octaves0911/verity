@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import type { LogItem, WorkbookState } from '@/engine/api';
-import { getEngine } from '@/engine/client';
+import { engine } from '@/engine/client';
 
 /**
  * Engine lab: a bare page for checking the engine and storage end to end.
@@ -18,8 +18,7 @@ export default function LabPage() {
   const [ready, setReady] = useState(false);
 
   const refresh = useCallback(async (next: WorkbookState) => {
-    const engine = getEngine();
-    setState(next);
+      setState(next);
     const sheet = await engine.getSheet(next.sheets[0]!.id, { row0: 0, row1: 0, col0: 0, col1: 0 });
     const cell = sheet.cells[0];
     setA1(cell?.input ?? '');
@@ -28,8 +27,7 @@ export default function LabPage() {
   }, []);
 
   useEffect(() => {
-    const engine = getEngine();
-    (async () => {
+      (async () => {
       try {
         await engine.setAuthor({ name: 'Lab' });
         const existing = (await engine.listWorkbooks()).find((w) => w.name === 'Lab workbook');
@@ -77,9 +75,9 @@ export default function LabPage() {
         onSubmit={(e) => {
           e.preventDefault();
           void act(async () => {
-            const result = await getEngine().setCells(state!.sheets[0]!.id, [{ row: 0, col: 0, input: a1 }]);
+            const result = await engine.setCells(state!.sheets[0]!.id, [{ row: 0, col: 0, input: a1 }]);
             if (result.rejected.length > 0) throw new Error(result.rejected[0]!.message);
-            return getEngine().flush().then((s) => s ?? result.state);
+            return engine.flush().then((s) => s ?? result.state);
           });
         }}
       >
@@ -105,7 +103,7 @@ export default function LabPage() {
         onSubmit={(e) => {
           e.preventDefault();
           void act(async () => {
-            const { state: next } = await getEngine().commit({ message });
+            const { state: next } = await engine.commit({ message });
             setMessage('');
             return next;
           });

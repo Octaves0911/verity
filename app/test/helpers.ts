@@ -29,7 +29,7 @@ export interface Tab {
  */
 export function openTab(dbName: string, options: EngineServiceOptions = {}): Tab {
   const db = openDatabase(dbName);
-  const service = new EngineService(db, { autosaveDelayMs: 20, ...options });
+  const service = new EngineService(db, options);
   const channel = new MessageChannel();
   serve(service, channel.port1 as unknown as RpcPort, ENGINE_METHODS);
   const engine = connect<AsyncEngine>(channel.port2 as unknown as RpcPort, ENGINE_METHODS);

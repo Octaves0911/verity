@@ -13,3 +13,4 @@ export {
   type FormulaTarget,
 } from './refs';
 export { SUPPORTED_FUNCTIONS, unsupportedFunctions } from './functions';
+export { translateFormula } from './translate';

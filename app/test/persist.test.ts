@@ -159,6 +159,49 @@ describe('PersistentWorkbook', () => {
     expect(later.repo.refs.reflog).toEqual([]);
   });
 
+  it('removes stored objects that nothing points at any more when a workbook is opened', async () => {
+    const db = database();
+    const { repo, sheet } = newRepo();
+    const workbook = await PersistentWorkbook.create(db, record(), repo);
+    // Saving after every edit (as the app does) stores each in-between working tree.
+    for (const value of [1, 2, 3, 4]) {
+      edit(repo, sheet, 6, value);
+      await workbook.save();
+    }
+    const stored = await db.objects.count();
+    const reopened = await PersistentWorkbook.open(db, 'WB1', now);
+    const after = await db.objects.count();
+    expect(after).toBeLessThan(stored);
+    expect(verifyIntegrity(reopened.repo).ok).toBe(true);
+    expect(getCell(reopened.repo.store, getWorkingSnapshot(reopened.repo), sheet.id, sheet.rows[6]!, sheet.cols[0]!)).toEqual({ value: 4 });
+    // Opening again finds nothing more to remove.
+    await PersistentWorkbook.open(db, 'WB1', now);
+    expect(await db.objects.count()).toBe(after);
+  });
+
+  it('a tab that was open during a cleanup cannot save pointers to removed objects', async () => {
+    const name = freshDatabaseName();
+    const db = database(name);
+    const { repo, sheet } = newRepo();
+    // Tab A edits twice. Its undo history still points at the first edit's working tree.
+    const tabA = await PersistentWorkbook.create(db, record(), repo);
+    const firstEdit = (() => {
+      edit(repo, sheet, 6, 1);
+      return getWorkingSnapshot(repo);
+    })();
+    await tabA.save();
+    edit(repo, sheet, 6, 2);
+    await tabA.save();
+
+    // Tab B opens and removes the first edit's objects, which nothing points at now.
+    await PersistentWorkbook.open(database(name), 'WB1', now);
+    expect(await db.objects.where('[workbookId+hash]').equals(['WB1', firstEdit]).count()).toBe(0);
+
+    // Tab A undoes back to the removed state. Saving that would point at missing objects; it is refused.
+    repo.refs.working = firstEdit;
+    await expect(tabA.save()).rejects.toMatchObject({ code: 'CHANGED_ELSEWHERE' });
+  });
+
   it('deletes a workbook with everything it stored', async () => {
     const db = database();
     await PersistentWorkbook.create(db, record('A'), newRepo().repo);

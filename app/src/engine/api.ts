@@ -12,6 +12,9 @@ import type {
   WorkbookDiff,
 } from '@verity/core';
 
+/** The report shown after importing a file (see core's ImportReport). */
+export type ImportReportView = ImportReport;
+
 /**
  * What the UI can ask the engine to do. The engine runs in a Web Worker; every call goes through
  * `rpc.ts` and returns a promise. Everything crossing the boundary is plain data.
@@ -44,6 +47,8 @@ export interface WorkbookState {
   lastSavedAt: number;
   /** Set when the last automatic save failed. */
   saveError: { code: string; message: string } | null;
+  canUndo: boolean;
+  canRedo: boolean;
 }
 
 export interface CellView {
@@ -52,6 +57,8 @@ export interface CellView {
   /** What the formula bar shows: formula text, or the value as typed. */
   input: string;
   value: CalcValue;
+  /** The value as shown in the grid, with its number format applied. */
+  display: string;
   format?: string;
   note?: string;
 }
@@ -148,6 +155,25 @@ export interface EngineApi {
   getSheet(sheetId: string, window?: CellWindow): SheetView;
   setCells(sheetId: string, edits: CellEditInput[]): EditResult;
   discardChanges(): WorkbookState;
+  /** Steps back through edits made in this session (undo) and forward again (redo). */
+  undo(): WorkbookState;
+  redo(): WorkbookState;
+  insertRows(sheetId: string, index: number, count: number): WorkbookState;
+  deleteRows(sheetId: string, first: number, count: number): WorkbookState;
+  insertCols(sheetId: string, index: number, count: number): WorkbookState;
+  deleteCols(sheetId: string, first: number, count: number): WorkbookState;
+  /**
+   * Copies cells like a spreadsheet paste: relative references in formulas move with the cells.
+   * If the target is a whole multiple of the source size, the source is repeated to fill it (this
+   * is also how fill-down works). With `cut`, the source cells are cleared afterwards.
+   */
+  copyCells(sheetId: string, source: CellWindow, target: CellWindow, options?: { cut?: boolean }): WorkbookState;
+  clearCells(sheetId: string, area: CellWindow): WorkbookState;
+  /** Sets the number format (for example "#,##0" or "0%") of every non-empty cell in the area; null resets it. */
+  formatCells(sheetId: string, area: CellWindow, format: string | null): WorkbookState;
+  addSheet(name?: string): WorkbookState;
+  renameSheet(sheetId: string, name: string): WorkbookState;
+  deleteSheet(sheetId: string): WorkbookState;
 
   commit(input: { message: string; body?: string }): { commit: Hash; state: WorkbookState };
   createBranch(name: string, from?: Hash): WorkbookState;
@@ -165,7 +191,7 @@ export interface EngineApi {
   revert(commit: Hash, options?: { resolutions?: Resolutions; message?: string }): { outcome: RevertView; state: WorkbookState };
 
   exportFile(format: 'xlsx' | 'csv', version?: VersionRef): { fileName: string; bytes: Uint8Array; report: ExportReport | null };
-  /** Writes pending edits to storage now (autosave also does this a moment after each edit). */
+  /** Makes sure everything is written to storage. Edits are already saved as they happen. */
   flush(): WorkbookState | null;
   verifyIntegrity(): { ok: boolean; checkedObjects: number; problems: IntegrityProblem[] };
 }
@@ -183,6 +209,18 @@ export const ENGINE_METHODS = [
   'getSheet',
   'setCells',
   'discardChanges',
+  'undo',
+  'redo',
+  'insertRows',
+  'deleteRows',
+  'insertCols',
+  'deleteCols',
+  'copyCells',
+  'clearCells',
+  'formatCells',
+  'addSheet',
+  'renameSheet',
+  'deleteSheet',
   'commit',
   'createBranch',
   'switchBranch',

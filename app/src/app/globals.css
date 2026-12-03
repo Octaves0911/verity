@@ -1,19 +1,48 @@
 @import 'tailwindcss';
 
+/*
+ * Design tokens. A calm ledger look: warm paper, ink, and one accent for "changed".
+ * Text colours meet WCAG AA (4.5:1) against the surfaces they sit on, in both themes.
+ */
 :root {
-  /* Ledger palette: warm paper, ink, and one accent for "changed". */
   --paper: #faf6ee;
+  --surface: #fffdf8;
   --ink: #1f1b16;
-  --muted: #6b6254;
-  --accent: #b45309;
+  --muted: #5e564a;
+  --line: #e4dccd;
+  --line-strong: #c9bea9;
+  --header: #f1eadc;
+  --header-ink: #4a4238;
+  --accent: #9a4a07;
+  --accent-soft: #f6e4cf;
+  --selection: rgba(46, 94, 170, 0.12);
+  --selection-line: #2e5eaa;
+  --focus: #2e5eaa;
+  --danger: #a32020;
+  --danger-soft: #fbe3e1;
+  --ok: #2f6b3a;
+  color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
     --paper: #17140f;
+    --surface: #1e1a14;
     --ink: #f1ebdd;
-    --muted: #a39a89;
-    --accent: #f59e0b;
+    --muted: #b3a995;
+    --line: #322c23;
+    --line-strong: #4a4236;
+    --header: #26211a;
+    --header-ink: #d6ccb8;
+    --accent: #f0a04b;
+    --accent-soft: #3a2a17;
+    --selection: rgba(122, 162, 230, 0.18);
+    --selection-line: #7aa2e6;
+    --focus: #7aa2e6;
+    --danger: #f08a80;
+    --danger-soft: #3b1d1a;
+    --ok: #8fd19a;
+    color-scheme: dark;
   }
 }
 
@@ -22,7 +51,164 @@ body {
   color: var(--ink);
 }
 
+/* Figures: tabular so columns of numbers line up. */
 .font-figures {
   font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
   font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Shared control styles. */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--ink);
+  border-radius: 0.375rem;
+  padding: 0.25rem 0.625rem;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+.btn:hover:not(:disabled) {
+  background: var(--header);
+}
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.btn-primary {
+  background: var(--ink);
+  color: var(--paper);
+  border-color: var(--ink);
+}
+.btn-primary:hover:not(:disabled) {
+  background: var(--header-ink);
+}
+.btn-danger {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+.field {
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--ink);
+  border-radius: 0.375rem;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.875rem;
+}
+
+/* Grid. Sizes must match lib/grid/layout.ts. */
+.grid-scroller {
+  position: relative;
+  overflow: auto;
+  background: var(--surface);
+  outline: none;
+}
+.grid-scroller:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.grid-row {
+  display: flex;
+  height: 24px;
+}
+.grid-cell,
+.grid-colhead,
+.grid-rowhead,
+.grid-corner {
+  flex: none;
+  height: 24px;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  line-height: 23px;
+  padding: 0 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: var(--surface);
+  user-select: none;
+}
+.grid-cell[data-kind='number'],
+.grid-cell[data-kind='error'] {
+  text-align: right;
+}
+.grid-cell[data-kind='boolean'] {
+  text-align: center;
+}
+.grid-cell[data-kind='error'] {
+  color: var(--danger);
+}
+.grid-cell[aria-selected='true'] {
+  background-image: linear-gradient(var(--selection), var(--selection));
+}
+.grid-cell[data-active='true'] {
+  box-shadow: inset 0 0 0 2px var(--selection-line);
+}
+.grid-cell[data-note='true'] {
+  background-image: linear-gradient(225deg, var(--accent) 0 5px, transparent 5px);
+}
+.grid-cell[data-note='true'][aria-selected='true'] {
+  background-image:
+    linear-gradient(225deg, var(--accent) 0 5px, transparent 5px),
+    linear-gradient(var(--selection), var(--selection));
+}
+.grid-colhead,
+.grid-rowhead,
+.grid-corner {
+  background: var(--header);
+  color: var(--header-ink);
+  text-align: center;
+  font-size: 12px;
+  cursor: default;
+}
+.grid-colhead[data-selected='true'],
+.grid-rowhead[data-selected='true'] {
+  background: var(--accent-soft);
+  color: var(--ink);
+  font-weight: 600;
+}
+.grid-frozen-edge-row {
+  border-bottom: 2px solid var(--line-strong);
+}
+.grid-frozen-edge-col {
+  border-right: 2px solid var(--line-strong);
+}
+.grid-editor {
+  width: 100%;
+  height: 100%;
+  border: none;
+  outline: none;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  padding: 0;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }

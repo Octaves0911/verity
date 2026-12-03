@@ -1,0 +1,510 @@
+'use client';
+
+import Link from 'next/link';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { CellView, EditResult, ImportReportView, WorkbookState } from '@/engine/api';
+import { engine } from '@/engine/client';
+import { parseTsv, toTsv } from '@/lib/grid/clipboard';
+import { addressOf, areaLabel, areaSize, type Area, type Pos } from '@/lib/grid/geometry';
+import type { Frozen } from '@/lib/grid/layout';
+import { navigate, selectedArea, selectionAt, type Selection } from '@/lib/grid/selection';
+import { authorName } from '@/lib/settings';
+import { Dialog } from './Dialog';
+import { FormulaBar } from './FormulaBar';
+import { Grid, type GridCommand, type GridEditing, type GridHandle } from './Grid';
+import { ImportReportPanel } from './ImportReportPanel';
+import { SheetTabs } from './SheetTabs';
+import { Toolbar, type ToolbarAction } from './Toolbar';
+
+const keyOf = (row: number, col: number) => `${row}:${col}`;
+
+function frozenKey(workbookId: string, sheetId: string) {
+  return `verity:freeze:${workbookId}:${sheetId}`;
+}
+
+function readFrozen(workbookId: string, sheetId: string): Frozen {
+  try {
+    const raw = localStorage.getItem(frozenKey(workbookId, sheetId));
+    const parsed = raw ? (JSON.parse(raw) as Frozen) : null;
+    if (parsed && Number.isInteger(parsed.rows) && Number.isInteger(parsed.cols)) return parsed;
+  } catch {
+    // Storage can be unavailable (private mode); freezing is just not remembered then.
+  }
+  return { rows: 0, cols: 0 };
+}
+
+/** Areas on screen (margin 0), or to load (with a margin): the visible band plus frozen rows and columns. */
+function areasToLoad(view: Area, frozen: Frozen, rowCount: number, colCount: number, margin = { rows: 30, cols: 8 }): Area[] {
+  const band: Area = {
+    row0: Math.max(0, view.row0 - margin.rows),
+    row1: Math.min(rowCount - 1, view.row1 + margin.rows),
+    col0: Math.max(0, view.col0 - margin.cols),
+    col1: Math.min(colCount - 1, view.col1 + margin.cols),
+  };
+  const areas = [band];
+  if (frozen.rows > 0) areas.push({ ...band, row0: 0, row1: Math.min(frozen.rows, rowCount) - 1 });
+  if (frozen.cols > 0) areas.push({ ...band, col0: 0, col1: Math.min(frozen.cols, colCount) - 1 });
+  if (frozen.rows > 0 && frozen.cols > 0) {
+    areas.push({ row0: 0, row1: Math.min(frozen.rows, rowCount) - 1, col0: 0, col1: Math.min(frozen.cols, colCount) - 1 });
+  }
+  return areas.filter((a) => a.row1 >= a.row0 && a.col1 >= a.col0);
+}
+
+const covers = (outer: Area, inner: Area) =>
+  inner.row0 >= outer.row0 && inner.row1 <= outer.row1 && inner.col0 >= outer.col0 && inner.col1 <= outer.col1;
+
+function describe(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+export function Editor({ workbookId }: { workbookId: string }) {
+  const grid = useRef<GridHandle>(null);
+  const [state, setState] = useState<WorkbookState | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [sheetId, setSheetId] = useState<string | null>(null);
+  const [cells, setCells] = useState<Map<string, CellView>>(new Map());
+  const [selection, setSelection] = useState<Selection>(selectionAt({ row: 0, col: 0 }));
+  const [editing, setEditing] = useState<GridEditing | null>(null);
+  const [formulaError, setFormulaError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [frozen, setFrozen] = useState<Frozen>({ rows: 0, cols: 0 });
+  const [report, setReport] = useState<ImportReportView | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+
+  const viewArea = useRef<Area>({ row0: 0, row1: 40, col0: 0, col1: 12 });
+  const loaded = useRef<Area[]>([]);
+  const loadSeq = useRef(0);
+  const clip = useRef<{ text: string; sheetId: string; area: Area; cut: boolean } | null>(null);
+
+  const sheet = state?.sheets.find((s) => s.id === sheetId) ?? null;
+  const readOnly = state?.head.kind === 'detached';
+
+  /* Loading cells -------------------------------------------------------- */
+
+  const loadCells = useCallback(
+    async (id: string, areas: Area[]) => {
+      const seq = ++loadSeq.current;
+      const views = await Promise.all(areas.map((a) => engine.getSheet(id, a)));
+      if (seq !== loadSeq.current) return; // a newer load is on its way
+      const next = new Map<string, CellView>();
+      for (const view of views) for (const cell of view.cells) next.set(keyOf(cell.row, cell.col), cell);
+      loaded.current = areas;
+      setCells(next);
+    },
+    [],
+  );
+
+  const reload = useCallback(
+    async (next?: WorkbookState) => {
+      const st = next ?? state;
+      const id = sheetId;
+      if (!st || !id) return;
+      const summary = st.sheets.find((s) => s.id === id);
+      if (!summary) return;
+      await loadCells(id, areasToLoad(viewArea.current, frozen, summary.rowCount, summary.colCount));
+    },
+    [frozen, loadCells, sheetId, state],
+  );
+
+  const onViewportChange = useCallback(
+    (area: Area) => {
+      viewArea.current = area;
+      if (!sheet || !sheetId) return;
+      const onScreen = areasToLoad(area, frozen, sheet.rowCount, sheet.colCount, { rows: 0, cols: 0 });
+      const alreadyLoaded = onScreen.every((part) => loaded.current.some((l) => covers(l, part)));
+      if (!alreadyLoaded) void loadCells(sheetId, areasToLoad(area, frozen, sheet.rowCount, sheet.colCount));
+    },
+    [frozen, loadCells, sheet, sheetId],
+  );
+
+  /* Opening -------------------------------------------------------------- */
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        await engine.setAuthor({ name: authorName() });
+        const opened = await engine.openWorkbook(workbookId);
+        if (cancelled) return;
+        setState(opened);
+        setSheetId(opened.sheets[0]?.id ?? null);
+        const stored = sessionStorage.getItem(`verity:import-report:${workbookId}`);
+        if (stored) setReport(JSON.parse(stored) as ImportReportView);
+      } catch (error) {
+        if (!cancelled) setLoadError(describe(error));
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [workbookId]);
+
+  // A new sheet: restore its frozen panes, reset the cursor, load its cells.
+  useEffect(() => {
+    if (!sheetId || !state) return;
+    setFrozen(readFrozen(workbookId, sheetId));
+    setSelection(selectionAt({ row: 0, col: 0 }));
+    setEditing(null);
+    loaded.current = [];
+    setCells(new Map());
+    // Only when the sheet changes; state updates reload through `reload`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sheetId, workbookId]);
+
+  useEffect(() => {
+    if (sheet && sheetId) void loadCells(sheetId, areasToLoad(viewArea.current, frozen, sheet.rowCount, sheet.colCount));
+    // Reload when the sheet size or freezing changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sheetId, sheet?.rowCount, sheet?.colCount, frozen, loadCells]);
+
+  useEffect(() => {
+    if (state && !editing) grid.current?.focus();
+    // Focus the grid once the workbook is open.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state?.workbookId]);
+
+  /* Running engine calls -------------------------------------------------- */
+
+  const apply = useCallback(
+    async (work: () => Promise<WorkbookState | EditResult>, after?: (state: WorkbookState) => void) => {
+      setNotice(null);
+      try {
+        const result = await work();
+        const next = 'state' in result ? result.state : result;
+        setState(next);
+        after?.(next);
+        await reload(next);
+        return result;
+      } catch (error) {
+        setNotice(describe(error));
+        return null;
+      }
+    },
+    [reload],
+  );
+
+  const area = selectedArea(selection);
+  const activeCell = cells.get(keyOf(selection.active.row, selection.active.col));
+  const bounds = { rows: sheet?.rowCount ?? 1, cols: sheet?.colCount ?? 1 };
+
+  const clampSelection = (next: WorkbookState) => {
+    const s = next.sheets.find((x) => x.id === sheetId);
+    if (!s) return;
+    const clamp = (p: Pos): Pos => ({ row: Math.min(p.row, s.rowCount - 1), col: Math.min(p.col, s.colCount - 1) });
+    setSelection((sel) => ({ active: clamp(sel.active), anchor: clamp(sel.anchor), head: clamp(sel.head) }));
+  };
+
+  /* Editing -------------------------------------------------------------- */
+
+  const startEdit = (text: string | null, source: 'cell' | 'bar' = 'cell') => {
+    if (readOnly) return;
+    setFormulaError(null);
+    setEditing({ pos: selection.active, text: text ?? activeCell?.input ?? '', source });
+  };
+
+  const commitEdit = async (move: { key: string; shift: boolean } | null) => {
+    if (!editing || !sheetId) return;
+    const current = editing;
+    const before = selection;
+    setEditing(null);
+    // Move right away, so the next keys someone types land in the next cell, not this one.
+    if (move) {
+      const next = navigate(selection, { key: move.key, shift: move.shift }, bounds, 20);
+      if (next) setSelection(next);
+    }
+    grid.current?.focus();
+    const result = await apply(() => engine.setCells(sheetId, [{ row: current.pos.row, col: current.pos.col, input: current.text }]));
+    const rejected = result && 'rejected' in result ? result.rejected[0] : undefined;
+    if (rejected) {
+      // Go back and keep what was typed, so it can be fixed.
+      setSelection(before);
+      setFormulaError(`${addressOf(current.pos)}: ${rejected.message}`);
+      setEditing(current);
+      return;
+    }
+    setFormulaError(null);
+  };
+
+  const cancelEdit = () => {
+    setEditing(null);
+    setFormulaError(null);
+    grid.current?.focus();
+  };
+
+  /* Commands -------------------------------------------------------------- */
+
+  const copyText = (a: Area) => {
+    const rows: string[][] = [];
+    for (let r = a.row0; r <= a.row1; r++) {
+      const row: string[] = [];
+      for (let c = a.col0; c <= a.col1; c++) row.push(cells.get(keyOf(r, c))?.display ?? '');
+      rows.push(row);
+    }
+    return toTsv(rows);
+  };
+
+  const onCommand = (command: GridCommand) => {
+    if (!sheetId) return;
+    switch (command.type) {
+      case 'undo':
+        void apply(() => engine.undo(), clampSelection);
+        return;
+      case 'redo':
+        void apply(() => engine.redo(), clampSelection);
+        return;
+      case 'clear':
+        void apply(() => engine.clearCells(sheetId, area));
+        return;
+      case 'fill': {
+        const down = command.direction === 'down';
+        const single = down ? area.row0 === area.row1 : area.col0 === area.col1;
+        // With one row (or column) selected, copy from the one before it, as spreadsheets do.
+        const source = down
+          ? { ...area, row0: single ? area.row0 - 1 : area.row0, row1: single ? area.row0 - 1 : area.row0 }
+          : { ...area, col0: single ? area.col0 - 1 : area.col0, col1: single ? area.col0 - 1 : area.col0 };
+        const target = down ? { ...area, row0: single ? area.row0 : area.row0 + 1 } : { ...area, col0: single ? area.col0 : area.col0 + 1 };
+        if (source.row0 < 0 || source.col0 < 0 || target.row0 > target.row1 || target.col0 > target.col1) return;
+        void apply(() => engine.copyCells(sheetId, source, target));
+        return;
+      }
+      case 'copy':
+      case 'cut': {
+        const text = copyText(area);
+        command.event.clipboardData.setData('text/plain', text);
+        command.event.preventDefault();
+        clip.current = { text, sheetId, area, cut: command.type === 'cut' };
+        setNotice(command.type === 'cut' ? `Cut ${areaLabel(area)}. Paste to move it.` : `Copied ${areaLabel(area)}.`);
+        return;
+      }
+      case 'paste': {
+        const text = command.event.clipboardData.getData('text/plain');
+        command.event.preventDefault();
+        const internal = clip.current;
+        if (internal && internal.text === text && internal.sheetId === sheetId) {
+          // Our own copy: paste cells with formulas, adjusting relative references.
+          const size = areaSize(internal.area);
+          const selected = areaSize(area);
+          const fits = selected.rows % size.rows === 0 && selected.cols % size.cols === 0;
+          const target = fits
+            ? area
+            : { row0: selection.active.row, row1: selection.active.row + size.rows - 1, col0: selection.active.col, col1: selection.active.col + size.cols - 1 };
+          void apply(() => engine.copyCells(sheetId, internal.area, target, { cut: internal.cut }));
+          if (internal.cut) clip.current = null;
+          return;
+        }
+        // Text from another app: paste it as if it were typed.
+        const rows = parseTsv(text);
+        const edits = rows.flatMap((row, dr) =>
+          row.map((input, dc) => ({ row: selection.active.row + dr, col: selection.active.col + dc, input })),
+        );
+        const inside = edits.filter((e) => e.row < bounds.rows && e.col < bounds.cols);
+        if (inside.length < edits.length) setNotice('Some pasted cells were outside the sheet and were left out.');
+        void apply(() => engine.setCells(sheetId, inside));
+        return;
+      }
+    }
+  };
+
+  const onToolbar = (action: ToolbarAction) => {
+    if (!sheetId) return;
+    const { rows, cols } = areaSize(area);
+    const run = {
+      undo: () => engine.undo(),
+      redo: () => engine.redo(),
+      'insert-row-above': () => engine.insertRows(sheetId, area.row0, rows),
+      'insert-row-below': () => engine.insertRows(sheetId, area.row1 + 1, rows),
+      'delete-rows': () => engine.deleteRows(sheetId, area.row0, rows),
+      'insert-col-left': () => engine.insertCols(sheetId, area.col0, cols),
+      'insert-col-right': () => engine.insertCols(sheetId, area.col1 + 1, cols),
+      'delete-cols': () => engine.deleteCols(sheetId, area.col0, cols),
+    }[action];
+    void apply(run, clampSelection);
+  };
+
+  const setFreeze = (next: Frozen) => {
+    if (!sheetId) return;
+    setFrozen(next);
+    try {
+      localStorage.setItem(frozenKey(workbookId, sheetId), JSON.stringify(next));
+    } catch {
+      // Not remembered without storage; still applied for now.
+    }
+  };
+
+  /* Status ---------------------------------------------------------------- */
+
+  const stats = useMemo(() => {
+    const numbers: number[] = [];
+    let filled = 0;
+    for (let r = area.row0; r <= area.row1; r++) {
+      for (let c = area.col0; c <= area.col1; c++) {
+        const cell = cells.get(keyOf(r, c));
+        if (!cell) continue;
+        filled++;
+        if (typeof cell.value === 'number') numbers.push(cell.value);
+      }
+    }
+    if (numbers.length < 2) return null;
+    const sum = numbers.reduce((a, b) => a + b, 0);
+    return { sum, average: sum / numbers.length, count: filled };
+  }, [area.row0, area.row1, area.col0, area.col1, cells]);
+
+  /* Render ---------------------------------------------------------------- */
+
+  if (loadError) {
+    return (
+      <main className="mx-auto max-w-xl space-y-4 p-10">
+        <h1 className="text-xl font-semibold">This workbook could not be opened</h1>
+        <p style={{ color: 'var(--muted)' }}>{loadError}</p>
+        <Link href="/" className="btn">
+          Back to workbooks
+        </Link>
+      </main>
+    );
+  }
+  if (!state || !sheet || !sheetId) {
+    return (
+      <main className="p-10" aria-busy="true">
+        Opening the workbook…
+      </main>
+    );
+  }
+
+  const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
+  const { rows: selRows, cols: selCols } = areaSize(area);
+
+  return (
+    <div className="flex h-screen flex-col">
+      <header className="flex flex-wrap items-center gap-3 border-b px-3 py-2" style={{ borderColor: 'var(--line)' }}>
+        <Link href="/" className="btn" aria-label="Back to workbooks">
+          ← Workbooks
+        </Link>
+        <h1 className="text-lg font-semibold">{state.name}</h1>
+        <span className="rounded-full border px-2 py-0.5 text-sm" style={{ borderColor: 'var(--line-strong)' }} data-testid="scenario">
+          {state.head.kind === 'branch' ? (
+            <>
+              Scenario (branch): <strong>{state.head.name}</strong>
+            </>
+          ) : (
+            'Viewing an old version (read-only)'
+          )}
+        </span>
+      </header>
+
+      {report && (
+        <ImportReportPanel
+          report={report}
+          onDismiss={() => {
+            sessionStorage.removeItem(`verity:import-report:${workbookId}`);
+            setReport(null);
+          }}
+        />
+      )}
+
+      <Toolbar
+        canUndo={state.canUndo}
+        canRedo={state.canRedo}
+        readOnly={readOnly}
+        rowsLabel={selRows > 1 ? `${selRows} rows` : 'row'}
+        colsLabel={selCols > 1 ? `${selCols} columns` : 'column'}
+        frozen={frozen}
+        freezeAtCursor={{ rows: selection.active.row, cols: selection.active.col }}
+        onAction={onToolbar}
+        onFormat={(format) => void apply(() => engine.formatCells(sheetId, area, format))}
+        onFreeze={setFreeze}
+      />
+
+      <FormulaBar
+        address={areaLabel(area)}
+        input={activeCell?.input ?? ''}
+        editingText={editing ? editing.text : null}
+        readOnly={readOnly}
+        error={formulaError}
+        onGoTo={(pos) => {
+          const clamped = { row: Math.min(pos.row, bounds.rows - 1), col: Math.min(pos.col, bounds.cols - 1) };
+          setSelection(selectionAt(clamped));
+          grid.current?.focus();
+        }}
+        onStartEdit={(text) => startEdit(text, 'bar')}
+        onEditTextChange={(text) => setEditing((e) => (e ? { ...e, text } : { pos: selection.active, text, source: 'bar' }))}
+        onCommit={() => void commitEdit({ key: 'Enter', shift: false })}
+        onCancel={cancelEdit}
+      />
+
+      <div className="min-h-0 flex-1">
+        <Grid
+          ref={grid}
+          label={`Sheet ${sheet.name}`}
+          rowCount={sheet.rowCount}
+          colCount={sheet.colCount}
+          cells={cells}
+          selection={selection}
+          editing={editing}
+          frozen={frozen}
+          readOnly={readOnly}
+          onSelectionChange={(next) => {
+            setSelection(next);
+            setFormulaError(null);
+          }}
+          onStartEdit={(text) => startEdit(text)}
+          onEditTextChange={(text) => setEditing((e) => (e ? { ...e, text } : e))}
+          onCommitEdit={(move) => void commitEdit(move)}
+          onCancelEdit={cancelEdit}
+          onCommand={onCommand}
+          onViewportChange={onViewportChange}
+        />
+      </div>
+
+      <SheetTabs
+        sheets={state.sheets}
+        activeId={sheetId}
+        readOnly={readOnly}
+        onSelect={setSheetId}
+        onAdd={() => void apply(() => engine.addSheet(), (next) => setSheetId(next.sheets[next.sheets.length - 1]!.id))}
+        onRename={(id, name) => void apply(() => engine.renameSheet(id, name))}
+        onDelete={(id) => setConfirmDelete(id)}
+      />
+
+      <footer
+        className="flex flex-wrap items-center gap-4 border-t px-3 py-1 text-sm"
+        style={{ borderColor: 'var(--line)', color: 'var(--muted)' }}
+      >
+        <span data-testid="save-status">
+          {state.saveError
+            ? `Could not save: ${state.saveError.message}`
+            : state.dirty
+              ? 'Unsaved changes (kept in this browser)'
+              : 'All changes saved as a version'}
+        </span>
+        {stats && (
+          <span className="font-figures" data-testid="selection-stats">
+            Sum {fmt(stats.sum)} · Average {fmt(stats.average)} · Count {stats.count}
+          </span>
+        )}
+        <span role="status" aria-live="polite" className="ml-auto">
+          {notice}
+        </span>
+      </footer>
+
+      <Dialog
+        open={confirmDelete !== null}
+        title="Delete this sheet?"
+        confirmLabel="Delete sheet"
+        danger
+        onCancel={() => setConfirmDelete(null)}
+        onConfirm={() => {
+          const id = confirmDelete;
+          setConfirmDelete(null);
+          if (!id) return;
+          void apply(
+            () => engine.deleteSheet(id),
+            (next) => setSheetId(next.sheets[0]!.id),
+          );
+        }}
+      >
+        The sheet &ldquo;{state.sheets.find((s) => s.id === confirmDelete)?.name}&rdquo; and everything on it will be removed. You can
+        bring it back with Undo.
+      </Dialog>
+    </div>
+  );
+}

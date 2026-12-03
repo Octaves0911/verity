@@ -80,6 +80,21 @@ export function persistRoots(refs: RefState): Hash[] {
   return [...roots];
 }
 
+/** Every object reachable from the given roots. */
+export function reachableFrom(store: MemoryObjectStore, roots: Hash[]): Set<Hash> {
+  const seen = new Set<Hash>();
+  const stack = [...roots];
+  while (stack.length > 0) {
+    const hash = stack.pop()!;
+    if (seen.has(hash)) continue;
+    const object = store.get(hash);
+    if (!object) continue;
+    seen.add(hash);
+    stack.push(...objectChildren(object));
+  }
+  return seen;
+}
+
 export interface SaveHooks {
   /** Test hook: runs inside the save transaction after the objects are written, before the refs. */
   afterObjectsWritten?: () => void;
@@ -130,9 +145,30 @@ export class PersistentWorkbook {
     const state = structuredClone(refs.refs);
     const cutoff = now() - REFLOG_RETENTION_MS;
     state.reflog = state.reflog.filter((entry) => entry.timestamp >= cutoff);
-    const store = new MemoryObjectStore(objects.map((o) => [o.hash, o.data] as const));
+    const all = new MemoryObjectStore(objects.map((o) => [o.hash, o.data] as const));
+
+    // Edits are saved as they happen, so working-tree states that were later replaced are stored
+    // but no longer reachable. Remove them, unless another tab saved in the meantime.
+    const keep = reachableFrom(all, persistRoots(state));
+    let version = refs.version;
+    let store = all;
+    const orphans = objects.filter((o) => !keep.has(o.hash));
+    if (orphans.length > 0) {
+      const cleaned = await db.transaction('rw', db.objects, db.refs, async () => {
+        const current = await db.refs.get(id);
+        if (!current || current.version !== refs.version) return false;
+        await db.objects.bulkDelete(orphans.map((o) => [id, o.hash] as [string, string]));
+        // A new version number, so another open tab cannot later save pointers to removed objects.
+        await db.refs.put({ ...current, refs: state, version: current.version + 1 });
+        return true;
+      });
+      if (cleaned) {
+        version = refs.version + 1;
+        store = new MemoryObjectStore(objects.filter((o) => keep.has(o.hash)).map((o) => [o.hash, o.data] as const));
+      }
+    }
     const repo = createRepo({ store, refs: state, now });
-    return new PersistentWorkbook(db, record, repo, store.hashes(), refs.version);
+    return new PersistentWorkbook(db, record, repo, store.hashes(), version);
   }
 
   /** Objects reachable from the refs that have not been saved yet, as (hash, JSON) pairs. */

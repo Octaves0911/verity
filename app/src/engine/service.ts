@@ -1,6 +1,7 @@
 import {
+  addSheet as addSheetCore,
   allBranchTips,
-  cellEntries,
+  bucketOf,
   cellInputText,
   commit as commitVersion,
   createBranch as createBranchCore,
@@ -8,12 +9,18 @@ import {
   createRepo,
   createSheetData,
   deleteBranch as deleteBranchCore,
+  deleteCols as deleteColsCore,
+  deleteRows as deleteRowsCore,
+  deleteSheet as deleteSheetCore,
   diffSnapshots,
   discardChanges as discardCore,
   emptyWorkbook,
   evaluateSnapshot,
   exportCsv,
   exportXlsx,
+  formatValue,
+  formulaFromJson,
+  formulaToJson,
   getCellHash,
   getCommit,
   getSnapshot,
@@ -21,6 +28,8 @@ import {
   headCommitHash,
   importFile,
   init,
+  insertCols as insertColsCore,
+  insertRows as insertRowsCore,
   isDirty,
   listBranches,
   loadSheet,
@@ -31,17 +40,22 @@ import {
   planMerge as planMergeCore,
   planRevert as planRevertCore,
   renameBranch as renameBranchCore,
+  renameSheet as renameSheetCore,
   requireInitialized,
   revertCommit,
   semanticDiff as semanticCore,
   setCells as setCellsCore,
+  setWorking,
   switchBranch as switchCore,
   toCellData,
+  translateFormula,
   updateWorking,
   verifyIntegrity as verifyCore,
   viewCommit as viewCore,
   type Author,
+  type CellData,
   type CellEdit,
+  type ObjectStore,
   type Evaluation,
   type Hash,
   type ImportReport,
@@ -83,9 +97,10 @@ export class ServiceError extends Error {
   }
 }
 
+/** How many edit steps can be undone. */
+const UNDO_LIMIT = 200;
+
 export interface EngineServiceOptions {
-  /** Delay between the last edit and the automatic save. Default 1500 ms. */
-  autosaveDelayMs?: number;
   now?: () => number;
   /** Test hooks for the storage layer. */
   saveHooks?: () => SaveHooks;
@@ -94,26 +109,25 @@ export interface EngineServiceOptions {
 /**
  * The engine as a service: owns the open workbook, keeps it saved, and answers the UI.
  *
- * Calls run one at a time, in order. History changes (versions, scenarios, merges, undo) are saved
- * before the call returns, and if saving fails the change is rolled back in memory too. Cell edits
- * are saved automatically a moment after the last one.
+ * Calls run one at a time, in order. Every change (cell edits as well as versions, scenarios,
+ * merges and undo) is saved before the call returns, and if saving fails the change is rolled back
+ * in memory too. So what the page shows is always what is stored.
  */
 export class EngineService implements AsyncEngine {
   private current: PersistentWorkbook | null = null;
   private author: Author = { name: 'You' };
   private chain: Promise<unknown> = Promise.resolve();
-  private autosaveTimer: ReturnType<typeof setTimeout> | null = null;
-  private dirtySinceSave = false;
   private saveError: WorkbookState['saveError'] = null;
   private evaluation: Evaluation | null = null;
-  private readonly autosaveDelay: number;
+  /** Working-tree snapshots to step back to (undo) and forward to (redo), newest last. */
+  private undoStack: Hash[] = [];
+  private redoStack: Hash[] = [];
   private readonly now: () => number;
 
   constructor(
     private readonly db: VerityDatabase,
     private readonly options: EngineServiceOptions = {},
   ) {
-    this.autosaveDelay = options.autosaveDelayMs ?? 1500;
     this.now = options.now ?? Date.now;
   }
 
@@ -151,38 +165,8 @@ export class EngineService implements AsyncEngine {
       wb.repo.refs = before;
       throw error;
     }
-    this.cancelAutosave();
-    this.dirtySinceSave = false;
     this.saveError = null;
     return result;
-  }
-
-  private cancelAutosave(): void {
-    if (this.autosaveTimer !== null) clearTimeout(this.autosaveTimer);
-    this.autosaveTimer = null;
-  }
-
-  private scheduleAutosave(): void {
-    this.dirtySinceSave = true;
-    this.cancelAutosave();
-    this.autosaveTimer = setTimeout(() => {
-      this.autosaveTimer = null;
-      void this.run(() => this.saveNow()).catch(() => undefined);
-    }, this.autosaveDelay);
-  }
-
-  private async saveNow(): Promise<void> {
-    const wb = this.current;
-    if (!wb || !this.dirtySinceSave) return;
-    try {
-      await wb.save(this.hooks());
-      this.dirtySinceSave = false;
-      this.saveError = null;
-    } catch (error) {
-      const code = (error as { code?: string }).code ?? 'SAVE_FAILED';
-      this.saveError = { code, message: (error as Error).message };
-      throw error;
-    }
   }
 
   private evaluate(snapshot: Hash): Evaluation {
@@ -213,6 +197,8 @@ export class EngineService implements AsyncEngine {
       sheets: this.layouts(working).map((l) => ({ id: l.id, name: l.name, rowCount: l.rows.length, colCount: l.cols.length })),
       lastSavedAt: wb.record.updatedAt,
       saveError: this.saveError,
+      canUndo: this.undoStack.length > 0,
+      canRedo: this.redoStack.length > 0,
     };
   }
 
@@ -232,12 +218,57 @@ export class EngineService implements AsyncEngine {
   }
 
   private async closeCurrent(): Promise<void> {
-    this.cancelAutosave();
-    if (this.current && this.dirtySinceSave) await this.saveNow();
     this.current = null;
     this.evaluation = null;
-    this.dirtySinceSave = false;
     this.saveError = null;
+    this.resetUndo();
+  }
+
+  private resetUndo(): void {
+    this.undoStack = [];
+    this.redoStack = [];
+  }
+
+  /**
+   * Changes the working tree and saves it before returning, recording an undo step. If the save
+   * fails, the change is undone in memory too. `change` returns the new snapshot; nothing happens
+   * when it returns the same one.
+   */
+  private async editWorking(change: (store: ObjectStore, snapshot: Hash) => Hash): Promise<WorkbookState> {
+    const wb = this.open();
+    const before = requireInitialized(wb.repo).working;
+    const after = this.durableEdit(() => updateWorking(wb.repo, change));
+    if ((await after) !== before) {
+      this.undoStack.push(before);
+      if (this.undoStack.length > UNDO_LIMIT) this.undoStack.shift();
+      this.redoStack = [];
+    }
+    return this.state();
+  }
+
+  /** Runs a working-tree change and saves it; on a failed save the working tree is put back. */
+  private async durableEdit<T>(change: () => T): Promise<T> {
+    const wb = this.open();
+    const before = structuredClone(wb.repo.refs);
+    const result = change();
+    if (wb.repo.refs.working === before.working) return result;
+    try {
+      await wb.save(this.hooks());
+      this.saveError = null;
+    } catch (error) {
+      wb.repo.refs = before;
+      const code = (error as { code?: string }).code ?? 'SAVE_FAILED';
+      this.saveError = { code, message: (error as Error).message };
+      throw error;
+    }
+    return result;
+  }
+
+  private sheetIn(snapshot: Hash, sheetId: string) {
+    const wb = this.open();
+    const hash = getSnapshot(wb.repo.store, snapshot).sheets[sheetId];
+    if (hash === undefined) throw new ServiceError('INVALID_INPUT', `Unknown sheet: ${sheetId}`);
+    return loadSheet(wb.repo.store, hash);
   }
 
   /* ------------------------------------------------------------------------ */
@@ -303,10 +334,9 @@ export class EngineService implements AsyncEngine {
   deleteWorkbook(id: string) {
     return this.run(async () => {
       if (this.current?.record.id === id) {
-        this.cancelAutosave();
         this.current = null;
         this.evaluation = null;
-        this.dirtySinceSave = false;
+        this.resetUndo();
       }
       await deleteWorkbookRecord(this.db, id);
     });
@@ -328,33 +358,47 @@ export class EngineService implements AsyncEngine {
   getSheet(sheetId: string, window?: CellWindow) {
     return this.run((): SheetView => {
       const wb = this.open();
+      const store = wb.repo.store;
       const working = requireInitialized(wb.repo).working;
-      const snap = getSnapshot(wb.repo.store, working);
-      const hash = snap.sheets[sheetId];
-      if (hash === undefined) throw new ServiceError('INVALID_INPUT', `Unknown sheet: ${sheetId}`);
-      const sheet = loadSheet(wb.repo.store, hash);
+      const sheet = this.sheetIn(working, sheetId);
       const ctx = createFormulaContext(this.layouts(working), sheetId);
       const evaluation = this.evaluate(working);
-      const rowIndex = new Map(sheet.rows.map((id, i) => [id, i]));
+      const r0 = Math.max(0, window?.row0 ?? 0);
+      const r1 = Math.min(sheet.rows.length - 1, window?.row1 ?? sheet.rows.length - 1);
+      const c0 = Math.max(0, window?.col0 ?? 0);
+      const c1 = Math.min(sheet.cols.length - 1, window?.col1 ?? sheet.cols.length - 1);
       const colIndex = new Map(sheet.cols.map((id, i) => [id, i]));
-      const inside = (r: number, c: number) =>
-        !window || (r >= window.row0 && r <= window.row1 && c >= window.col0 && c <= window.col1);
 
+      // Read only the rows in the window: bucket -> row -> cells.
+      const buckets = new Map<string, Record<string, Hash>>();
       const cells: CellView[] = [];
-      for (const entry of cellEntries(wb.repo.store, sheet.buckets)) {
-        const r = rowIndex.get(entry.rowId);
-        const c = colIndex.get(entry.colId);
-        if (r === undefined || c === undefined || !inside(r, c)) continue;
-        const data = toCellData(getTyped(wb.repo.store, entry.hash, 'cell'));
-        const view: CellView = {
-          row: r,
-          col: c,
-          input: cellInputText(data, ctx),
-          value: evaluation.getValue(sheetId, entry.rowId, entry.colId),
-        };
-        if (data.format !== undefined) view.format = data.format;
-        if (data.note !== undefined) view.note = data.note;
-        cells.push(view);
+      for (let r = r0; r <= r1; r++) {
+        const rowId = sheet.rows[r]!;
+        const key = bucketOf(rowId);
+        let rows = buckets.get(key);
+        if (!rows) {
+          const bucketHash = sheet.buckets[key];
+          rows = bucketHash === undefined ? {} : getTyped(store, bucketHash, 'bucket').rows;
+          buckets.set(key, rows);
+        }
+        const rowHash = rows[rowId];
+        if (rowHash === undefined) continue;
+        for (const [colId, cellHash] of Object.entries(getTyped(store, rowHash, 'row').cells)) {
+          const c = colIndex.get(colId);
+          if (c === undefined || c < c0 || c > c1) continue;
+          const data = toCellData(getTyped(store, cellHash, 'cell'));
+          const value = evaluation.getValue(sheetId, rowId, colId);
+          const view: CellView = {
+            row: r,
+            col: c,
+            input: cellInputText(data, ctx),
+            value,
+            display: formatValue(value, data.format),
+          };
+          if (data.format !== undefined) view.format = data.format;
+          if (data.note !== undefined) view.note = data.note;
+          cells.push(view);
+        }
       }
       cells.sort((a, b) => a.row - b.row || a.col - b.col);
       return { sheetId, name: sheet.name, rowCount: sheet.rows.length, colCount: sheet.cols.length, cells };
@@ -362,7 +406,7 @@ export class EngineService implements AsyncEngine {
   }
 
   setCells(sheetId: string, edits: CellEditInput[]) {
-    return this.run((): EditResult => {
+    return this.run((): Promise<EditResult> => {
       const wb = this.open();
       const working = requireInitialized(wb.repo).working;
       const snap = getSnapshot(wb.repo.store, working);
@@ -389,16 +433,218 @@ export class EngineService implements AsyncEngine {
         }
         accepted.push({ rowId, colId, cell: parsed.cell });
       }
-      if (accepted.length > 0) {
-        updateWorking(wb.repo, (store, snapshot) => setCellsCore(store, snapshot, sheetId, accepted));
-        this.scheduleAutosave();
-      }
-      return { applied: accepted.length, rejected, state: this.state() };
+      return (accepted.length > 0
+        ? this.editWorking((store, snapshot) => setCellsCore(store, snapshot, sheetId, accepted))
+        : Promise.resolve(this.state())
+      ).then((state) => ({ applied: accepted.length, rejected, state }));
     });
   }
 
   discardChanges() {
-    return this.run(() => this.durable((wb) => discardCore(wb.repo)).then(() => this.state()));
+    return this.run(() =>
+      this.durable((wb) => discardCore(wb.repo)).then(() => {
+        this.resetUndo();
+        return this.state();
+      }),
+    );
+  }
+
+  undo() {
+    return this.run(async () => {
+      const wb = this.open();
+      const previous = this.undoStack.at(-1);
+      if (previous === undefined) return this.state();
+      const current = requireInitialized(wb.repo).working;
+      await this.durableEdit(() => setWorking(wb.repo, previous));
+      this.undoStack.pop();
+      this.redoStack.push(current);
+      return this.state();
+    });
+  }
+
+  redo() {
+    return this.run(async () => {
+      const wb = this.open();
+      const next = this.redoStack.at(-1);
+      if (next === undefined) return this.state();
+      const current = requireInitialized(wb.repo).working;
+      await this.durableEdit(() => setWorking(wb.repo, next));
+      this.redoStack.pop();
+      this.undoStack.push(current);
+      return this.state();
+    });
+  }
+
+  insertRows(sheetId: string, index: number, count: number) {
+    return this.run(() =>
+      this.editWorking((store, snap) =>
+        insertRowsCore(store, snap, sheetId, index, Array.from({ length: checkCount(count) }, () => newId())),
+      ),
+    );
+  }
+
+  deleteRows(sheetId: string, first: number, count: number) {
+    return this.run(() =>
+      this.editWorking((store, snap) => {
+        const rows = this.sheetIn(snap, sheetId).rows.slice(first, first + checkCount(count));
+        return rows.length === 0 ? snap : deleteRowsCore(store, snap, sheetId, rows);
+      }),
+    );
+  }
+
+  insertCols(sheetId: string, index: number, count: number) {
+    return this.run(() =>
+      this.editWorking((store, snap) =>
+        insertColsCore(store, snap, sheetId, index, Array.from({ length: checkCount(count) }, () => newId())),
+      ),
+    );
+  }
+
+  deleteCols(sheetId: string, first: number, count: number) {
+    return this.run(() =>
+      this.editWorking((store, snap) => {
+        const cols = this.sheetIn(snap, sheetId).cols.slice(first, first + checkCount(count));
+        return cols.length === 0 ? snap : deleteColsCore(store, snap, sheetId, cols);
+      }),
+    );
+  }
+
+  copyCells(sheetId: string, source: CellWindow, target: CellWindow, options: { cut?: boolean } = {}) {
+    return this.run(() =>
+      this.editWorking((store, snap) => {
+        const sheet = this.sheetIn(snap, sheetId);
+        const ctx = createFormulaContext(this.layouts(snap), sheetId);
+        const height = source.row1 - source.row0 + 1;
+        const width = source.col1 - source.col0 + 1;
+        if (height < 1 || width < 1) throw new ServiceError('INVALID_INPUT', 'Nothing to copy');
+        const targetHeight = target.row1 - target.row0 + 1;
+        const targetWidth = target.col1 - target.col0 + 1;
+        // Repeat the source when the target is a whole multiple of it; otherwise paste it once.
+        const tile = targetHeight % height === 0 && targetWidth % width === 0;
+        const rowsOut = tile ? targetHeight : height;
+        const colsOut = tile ? targetWidth : width;
+
+        const readCell = (r: number, c: number): CellData | null => {
+          const rowId = sheet.rows[r];
+          const colId = sheet.cols[c];
+          if (rowId === undefined || colId === undefined) return null;
+          const hash = getCellHash(store, sheet.buckets, rowId, colId);
+          return hash === undefined ? null : toCellData(getTyped(store, hash, 'cell'));
+        };
+
+        const edits: CellEdit[] = [];
+        const written = new Set<string>();
+        for (let dr = 0; dr < rowsOut; dr++) {
+          for (let dc = 0; dc < colsOut; dc++) {
+            const fromRow = source.row0 + (dr % height);
+            const fromCol = source.col0 + (dc % width);
+            const toRow = target.row0 + dr;
+            const toCol = target.col0 + dc;
+            const rowId = sheet.rows[toRow];
+            const colId = sheet.cols[toCol];
+            if (rowId === undefined || colId === undefined) continue;
+            let cell = readCell(fromRow, fromCol);
+            if (cell?.formula !== undefined) {
+              const moved = translateFormula(formulaFromJson(cell.formula), ctx, toRow - fromRow, toCol - fromCol);
+              cell = { ...cell, formula: formulaToJson(moved) };
+            }
+            edits.push({ rowId, colId, cell });
+            written.add(`${toRow}:${toCol}`);
+          }
+        }
+        if (options.cut) {
+          for (let r = source.row0; r <= source.row1; r++) {
+            for (let c = source.col0; c <= source.col1; c++) {
+              const rowId = sheet.rows[r];
+              const colId = sheet.cols[c];
+              if (rowId === undefined || colId === undefined || written.has(`${r}:${c}`)) continue;
+              edits.push({ rowId, colId, cell: null });
+            }
+          }
+        }
+        return setCellsCore(store, snap, sheetId, edits);
+      }),
+    );
+  }
+
+  clearCells(sheetId: string, area: CellWindow) {
+    return this.run(() =>
+      this.editWorking((store, snap) => {
+        const sheet = this.sheetIn(snap, sheetId);
+        const edits: CellEdit[] = [];
+        for (let r = Math.max(0, area.row0); r <= Math.min(area.row1, sheet.rows.length - 1); r++) {
+          for (let c = Math.max(0, area.col0); c <= Math.min(area.col1, sheet.cols.length - 1); c++) {
+            edits.push({ rowId: sheet.rows[r]!, colId: sheet.cols[c]!, cell: null });
+          }
+        }
+        return setCellsCore(store, snap, sheetId, edits);
+      }),
+    );
+  }
+
+  formatCells(sheetId: string, area: CellWindow, format: string | null) {
+    return this.run(() =>
+      this.editWorking((store, snap) => {
+        if (format !== null && (typeof format !== 'string' || format.length > 255)) {
+          throw new ServiceError('INVALID_INPUT', 'That number format is not valid');
+        }
+        const sheet = this.sheetIn(snap, sheetId);
+        const edits: CellEdit[] = [];
+        for (let r = Math.max(0, area.row0); r <= Math.min(area.row1, sheet.rows.length - 1); r++) {
+          for (let c = Math.max(0, area.col0); c <= Math.min(area.col1, sheet.cols.length - 1); c++) {
+            const rowId = sheet.rows[r]!;
+            const colId = sheet.cols[c]!;
+            const hash = getCellHash(store, sheet.buckets, rowId, colId);
+            if (hash === undefined) continue;
+            const cell = toCellData(getTyped(store, hash, 'cell'));
+            const next: CellData = { ...cell };
+            if (format === null || format === 'General') delete next.format;
+            else next.format = format;
+            edits.push({ rowId, colId, cell: next });
+          }
+        }
+        return edits.length === 0 ? snap : setCellsCore(store, snap, sheetId, edits);
+      }),
+    );
+  }
+
+  addSheet(name?: string) {
+    return this.run(() =>
+      this.editWorking((store, snap) => {
+        const existing = new Set(this.layouts(snap).map((l) => l.name.toLowerCase()));
+        let candidate = name?.trim() || 'Sheet';
+        if (!name?.trim() || existing.has(candidate.toLowerCase())) {
+          const base = name?.trim() || 'Sheet';
+          let n = this.layouts(snap).length + 1;
+          while (existing.has(`${base} ${n}`.toLowerCase())) n++;
+          candidate = `${base} ${n}`;
+        }
+        return addSheetCore(store, snap, createSheetData(candidate, 100, 26, newId));
+      }),
+    );
+  }
+
+  renameSheet(sheetId: string, name: string) {
+    return this.run(async () => {
+      const clean = name.trim();
+      if (clean === '') throw new ServiceError('INVALID_INPUT', 'A sheet needs a name');
+      const wb = this.open();
+      const taken = this.layouts(requireInitialized(wb.repo).working).some(
+        (l) => l.id !== sheetId && l.name.toLowerCase() === clean.toLowerCase(),
+      );
+      if (taken) throw new ServiceError('INVALID_INPUT', `There is already a sheet called "${clean}"`);
+      return this.editWorking((store, snap) => renameSheetCore(store, snap, sheetId, clean));
+    });
+  }
+
+  deleteSheet(sheetId: string) {
+    return this.run(async () => {
+      const wb = this.open();
+      if (this.layouts(requireInitialized(wb.repo).working).length <= 1) {
+        throw new ServiceError('INVALID_INPUT', 'A workbook needs at least one sheet');
+      }
+      return this.editWorking((store, snap) => deleteSheetCore(store, snap, sheetId));
+    });
   }
 
   commit(input: { message: string; body?: string }) {
@@ -414,7 +660,10 @@ export class EngineService implements AsyncEngine {
   }
 
   switchBranch(name: string, options: { discard?: boolean } = {}) {
-    return this.run(() => this.durable((wb) => switchCore(wb.repo, name, options)).then(() => this.state()));
+    return this.run(() => this.durable((wb) => switchCore(wb.repo, name, options)).then(() => {
+        this.resetUndo();
+        return this.state();
+      }));
   }
 
   renameBranch(from: string, to: string) {
@@ -426,7 +675,10 @@ export class EngineService implements AsyncEngine {
   }
 
   viewCommit(hash: Hash, options: { discard?: boolean } = {}) {
-    return this.run(() => this.durable((wb) => viewCore(wb.repo, hash, options)).then(() => this.state()));
+    return this.run(() => this.durable((wb) => viewCore(wb.repo, hash, options)).then(() => {
+        this.resetUndo();
+        return this.state();
+      }));
   }
 
   log(limit?: number) {
@@ -463,10 +715,10 @@ export class EngineService implements AsyncEngine {
 
   mergeBranch(branch: string, options: { message?: string; resolutions?: Resolutions } = {}) {
     return this.run(() =>
-      this.durable((wb) => mergeCore(wb.repo, branch, { author: this.author, ...options })).then((outcome) => ({
-        outcome: outcome as MergeView,
-        state: this.state(),
-      })),
+      this.durable((wb) => mergeCore(wb.repo, branch, { author: this.author, ...options })).then((outcome) => {
+        if (outcome.status !== 'conflicts') this.resetUndo();
+        return { outcome: outcome as MergeView, state: this.state() };
+      }),
     );
   }
 
@@ -480,10 +732,10 @@ export class EngineService implements AsyncEngine {
 
   revert(commit: Hash, options: { resolutions?: Resolutions; message?: string } = {}) {
     return this.run(() =>
-      this.durable((wb) => revertCommit(wb.repo, commit, { author: this.author, ...options })).then((outcome) => ({
-        outcome: outcome as RevertView,
-        state: this.state(),
-      })),
+      this.durable((wb) => revertCommit(wb.repo, commit, { author: this.author, ...options })).then((outcome) => {
+        if (outcome.status === 'reverted') this.resetUndo();
+        return { outcome: outcome as RevertView, state: this.state() };
+      }),
     );
   }
 
@@ -504,8 +756,7 @@ export class EngineService implements AsyncEngine {
   flush() {
     return this.run(async () => {
       if (!this.current) return null;
-      this.cancelAutosave();
-      await this.saveNow();
+      await this.current.save(this.hooks());
       return this.state();
     });
   }
@@ -516,4 +767,11 @@ export class EngineService implements AsyncEngine {
       return { ok: report.ok, checkedObjects: report.checkedObjects, problems: report.problems };
     });
   }
+}
+
+function checkCount(count: number): number {
+  if (!Number.isInteger(count) || count < 1 || count > 10_000) {
+    throw new ServiceError('INVALID_INPUT', 'Choose between 1 and 10,000 rows or columns');
+  }
+  return count;
 }
