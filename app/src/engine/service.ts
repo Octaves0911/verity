@@ -88,6 +88,8 @@ import {
   deleteWorkbookRecord,
   listWorkbookRecords,
   PersistentWorkbook,
+  type ProposalComment,
+  type ProposalRecord,
   type SaveHooks,
   type VerityDatabase,
 } from './persist';
@@ -95,6 +97,13 @@ import { buildCompare } from './compare';
 import { previewMerge as previewMergeView, type MergeChoices } from './merge-view';
 import { previewRevert as previewRevertView } from './revert-view';
 import { compareScenarios as compareScenariosCore, type OutputPick } from './scenario-compare';
+import {
+  anchorFor,
+  describeComments,
+  reviewProposal,
+  summarize as summarizeProposal,
+  type ProposalView,
+} from './proposals';
 import { summarizeChanges } from './summary';
 
 export class ServiceError extends Error {
@@ -889,7 +898,10 @@ export class EngineService implements AsyncEngine {
     return this.run(() => previewMergeView(this.open().repo, branch, choices).preview);
   }
 
-  completeMerge(branch: string, options: { choices?: MergeChoices; message?: string }) {
+  completeMerge(
+    branch: string,
+    options: { choices?: MergeChoices; message?: string; proposalId?: string },
+  ) {
     return this.run(() => {
       const wb = this.open();
       const { preview, resolutions } = previewMergeView(wb.repo, branch, options.choices ?? {});
@@ -906,8 +918,18 @@ export class EngineService implements AsyncEngine {
           resolutions,
           ...(message ? { message } : {}),
         }),
-      ).then((outcome) => {
+      ).then(async (outcome) => {
         if (outcome.status !== 'conflicts') this.resetUndo();
+        if (
+          options.proposalId &&
+          (outcome.status === 'merged' || outcome.status === 'fast-forward')
+        ) {
+          await this.updateProposal(options.proposalId, (p) => ({
+            ...p,
+            status: 'merged',
+            mergedCommit: outcome.commit,
+          }));
+        }
         return { outcome: outcome as MergeView, state: this.state() };
       });
     });
@@ -970,6 +992,132 @@ export class EngineService implements AsyncEngine {
         if (error instanceof ServiceError || (error as { code?: string }).code) throw error;
         throw new ServiceError('INVALID_INPUT', (error as Error).message);
       }
+    });
+  }
+
+  /* Change proposals ------------------------------------------------------- */
+
+  private async proposalRecord(id: string): Promise<ProposalRecord> {
+    const wb = this.open();
+    const record = await this.db.proposals.get(id);
+    if (!record || record.workbookId !== wb.record.id)
+      throw new ServiceError('INVALID_INPUT', 'That proposal does not exist');
+    return record;
+  }
+
+  private async updateProposal(
+    id: string,
+    change: (p: ProposalRecord) => ProposalRecord,
+  ): Promise<ProposalRecord> {
+    const next = { ...change(await this.proposalRecord(id)), updatedAt: this.now() };
+    await this.db.proposals.put(next);
+    return next;
+  }
+
+  private proposalView(record: ProposalRecord): ProposalView {
+    const repo = this.open().repo;
+    return {
+      ...summarizeProposal(record),
+      description: record.description,
+      mergedCommit: record.mergedCommit,
+      commentList: describeComments(repo, record),
+      review:
+        record.status === 'open'
+          ? reviewProposal(repo, record.source, record.target)
+          : { status: 'included', incoming: 0, conflicts: 0, changes: null },
+    };
+  }
+
+  listProposals() {
+    return this.run(async () => {
+      const wb = this.open();
+      const records = await this.db.proposals.where('workbookId').equals(wb.record.id).toArray();
+      const rank = { open: 0, merged: 1, closed: 2 } as const;
+      return records
+        .sort((a, b) => rank[a.status] - rank[b.status] || b.number - a.number)
+        .map(summarizeProposal);
+    });
+  }
+
+  createProposal(input: { title: string; description?: string; source: string; target: string }) {
+    return this.run(async () => {
+      const wb = this.open();
+      const title = input.title.trim();
+      if (title === '') throw new ServiceError('INVALID_INPUT', 'Give the proposal a title');
+      if (input.source === input.target)
+        throw new ServiceError('INVALID_INPUT', 'Choose two different scenarios');
+      for (const name of [input.source, input.target]) {
+        if (wb.repo.refs.branches[name] === undefined)
+          throw new ServiceError('INVALID_INPUT', `Scenario not found: ${name}`);
+      }
+      const existing = await this.db.proposals.where('workbookId').equals(wb.record.id).toArray();
+      const time = this.now();
+      const record: ProposalRecord = {
+        id: newId(),
+        workbookId: wb.record.id,
+        number: existing.reduce((n, p) => Math.max(n, p.number), 0) + 1,
+        title,
+        description: (input.description ?? '').trim(),
+        source: input.source,
+        target: input.target,
+        author: this.author.name,
+        createdAt: time,
+        updatedAt: time,
+        status: 'open',
+        mergedCommit: null,
+        comments: [],
+      };
+      await this.db.proposals.add(record);
+      return this.proposalView(record);
+    });
+  }
+
+  getProposal(id: string) {
+    return this.run(async () => this.proposalView(await this.proposalRecord(id)));
+  }
+
+  addProposalComment(id: string, input: { text: string; cell?: string }) {
+    return this.run(async () => {
+      const text = input.text.trim();
+      if (text === '') throw new ServiceError('INVALID_INPUT', 'Write a comment first');
+      const record = await this.proposalRecord(id);
+      let anchor: ProposalComment['anchor'] = null;
+      if (input.cell && input.cell.trim() !== '') {
+        const found = anchorFor(this.open().repo, record.source, input.cell);
+        if ('error' in found) throw new ServiceError('INVALID_INPUT', found.error);
+        anchor = found;
+      }
+      const comment: ProposalComment = {
+        id: newId(),
+        author: this.author.name,
+        at: this.now(),
+        text,
+        anchor,
+        resolved: false,
+      };
+      return this.proposalView(
+        await this.updateProposal(id, (p) => ({ ...p, comments: [...p.comments, comment] })),
+      );
+    });
+  }
+
+  setCommentResolved(id: string, commentId: string, resolved: boolean) {
+    return this.run(async () =>
+      this.proposalView(
+        await this.updateProposal(id, (p) => ({
+          ...p,
+          comments: p.comments.map((c) => (c.id === commentId ? { ...c, resolved } : c)),
+        })),
+      ),
+    );
+  }
+
+  setProposalStatus(id: string, status: 'open' | 'closed') {
+    return this.run(async () => {
+      const record = await this.proposalRecord(id);
+      if (record.status === 'merged')
+        throw new ServiceError('INVALID_INPUT', 'This proposal is already merged');
+      return this.proposalView(await this.updateProposal(id, (p) => ({ ...p, status })));
     });
   }
 

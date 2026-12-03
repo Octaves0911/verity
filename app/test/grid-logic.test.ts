@@ -25,13 +25,28 @@ describe('geometry', () => {
 
 describe('keyboard navigation', () => {
   it('moves with arrows and stops at the edges', () => {
-    expect(navigate(at(0, 0), { key: 'ArrowDown' }, bounds, 20)?.active).toEqual({ row: 1, col: 0 });
+    expect(navigate(at(0, 0), { key: 'ArrowDown' }, bounds, 20)?.active).toEqual({
+      row: 1,
+      col: 0,
+    });
     expect(navigate(at(0, 0), { key: 'ArrowUp' }, bounds, 20)?.active).toEqual({ row: 0, col: 0 });
-    expect(navigate(at(5, 5), { key: 'ArrowLeft', mod: true }, bounds, 20)?.active).toEqual({ row: 5, col: 0 });
-    expect(navigate(at(5, 5), { key: 'ArrowDown', mod: true }, bounds, 20)?.active).toEqual({ row: 99, col: 5 });
-    expect(navigate(at(5, 5), { key: 'Home', mod: true }, bounds, 20)?.active).toEqual({ row: 0, col: 0 });
+    expect(navigate(at(5, 5), { key: 'ArrowLeft', mod: true }, bounds, 20)?.active).toEqual({
+      row: 5,
+      col: 0,
+    });
+    expect(navigate(at(5, 5), { key: 'ArrowDown', mod: true }, bounds, 20)?.active).toEqual({
+      row: 99,
+      col: 5,
+    });
+    expect(navigate(at(5, 5), { key: 'Home', mod: true }, bounds, 20)?.active).toEqual({
+      row: 0,
+      col: 0,
+    });
     expect(navigate(at(5, 5), { key: 'End' }, bounds, 20)?.active).toEqual({ row: 5, col: 25 });
-    expect(navigate(at(5, 5), { key: 'PageDown' }, bounds, 20)?.active).toEqual({ row: 25, col: 5 });
+    expect(navigate(at(5, 5), { key: 'PageDown' }, bounds, 20)?.active).toEqual({
+      row: 25,
+      col: 5,
+    });
     expect(navigate(at(5, 5), { key: 'PageUp' }, bounds, 20)?.active).toEqual({ row: 0, col: 5 });
     expect(navigate(at(0, 0), { key: 'x' }, bounds, 20)).toBeNull();
   });
@@ -55,40 +70,73 @@ describe('keyboard navigation', () => {
     sel = navigate(sel, { key: 'ArrowUp', shift: true }, bounds, 20)!;
     expect(selectedArea(sel)).toEqual({ row0: 1, row1: 2, col0: 2, col1: 3 });
     // A plain arrow collapses the range.
-    expect(selectedArea(navigate(sel, { key: 'ArrowDown' }, bounds, 20)!)).toEqual({ row0: 3, row1: 3, col0: 2, col1: 2 });
+    expect(selectedArea(navigate(sel, { key: 'ArrowDown' }, bounds, 20)!)).toEqual({
+      row0: 3,
+      row1: 3,
+      col0: 2,
+      col1: 2,
+    });
   });
 
   it('Tab and Enter move across and down, wrapping inside a selected range', () => {
     expect(navigate(at(1, 1), { key: 'Tab' }, bounds, 20)?.active).toEqual({ row: 1, col: 2 });
-    expect(navigate(at(1, 1), { key: 'Tab', shift: true }, bounds, 20)?.active).toEqual({ row: 1, col: 0 });
+    expect(navigate(at(1, 1), { key: 'Tab', shift: true }, bounds, 20)?.active).toEqual({
+      row: 1,
+      col: 0,
+    });
     expect(navigate(at(1, 1), { key: 'Enter' }, bounds, 20)?.active).toEqual({ row: 2, col: 1 });
-    const range: Selection = { active: { row: 0, col: 1 }, anchor: { row: 0, col: 0 }, head: { row: 1, col: 1 } };
+    const range: Selection = {
+      active: { row: 0, col: 1 },
+      anchor: { row: 0, col: 0 },
+      head: { row: 1, col: 1 },
+    };
     const next = navigate(range, { key: 'Tab' }, bounds, 20)!;
     expect(next.active).toEqual({ row: 1, col: 0 });
     expect(selectedArea(next)).toEqual(selectedArea(range));
-    const wrapped = navigate({ ...range, active: { row: 1, col: 1 } }, { key: 'Enter' }, bounds, 20)!;
+    const wrapped = navigate(
+      { ...range, active: { row: 1, col: 1 } },
+      { key: 'Enter' },
+      bounds,
+      20,
+    )!;
     expect(wrapped.active).toEqual({ row: 0, col: 0 });
   });
 
   it('never leaves the sheet, whatever keys are pressed', () => {
     const keyArb = fc.record({
-      key: fc.constantFrom('ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown', 'Tab', 'Enter'),
+      key: fc.constantFrom(
+        'ArrowUp',
+        'ArrowDown',
+        'ArrowLeft',
+        'ArrowRight',
+        'Home',
+        'End',
+        'PageUp',
+        'PageDown',
+        'Tab',
+        'Enter',
+      ),
       shift: fc.boolean(),
       mod: fc.boolean(),
     });
     fc.assert(
-      fc.property(fc.array(keyArb, { maxLength: 40 }), fc.integer({ min: 1, max: 8 }), fc.integer({ min: 1, max: 8 }), (keys, rows, cols) => {
-        let sel = at(0, 0);
-        for (const key of keys) sel = navigate(sel, key, { rows, cols }, 3) ?? sel;
-        for (const p of [sel.active, sel.anchor, sel.head]) {
-          expect(p.row).toBeGreaterThanOrEqual(0);
-          expect(p.row).toBeLessThan(rows);
-          expect(p.col).toBeGreaterThanOrEqual(0);
-          expect(p.col).toBeLessThan(cols);
-        }
-        const area = selectedArea(sel);
-        expect(sel.active.row >= area.row0 && sel.active.row <= area.row1).toBe(true);
-      }),
+      fc.property(
+        fc.array(keyArb, { maxLength: 40 }),
+        fc.integer({ min: 1, max: 8 }),
+        fc.integer({ min: 1, max: 8 }),
+        (keys, rows, cols) => {
+          let sel = at(0, 0);
+          for (const key of keys) sel = navigate(sel, key, { rows, cols }, 3) ?? sel;
+          for (const p of [sel.active, sel.anchor, sel.head]) {
+            expect(p.row).toBeGreaterThanOrEqual(0);
+            expect(p.row).toBeLessThan(rows);
+            expect(p.col).toBeGreaterThanOrEqual(0);
+            expect(p.col).toBeLessThan(cols);
+          }
+          const area = selectedArea(sel);
+          expect(sel.active.row >= area.row0 && sel.active.row <= area.row1).toBe(true);
+        },
+      ),
       { numRuns: 500 },
     );
   });
@@ -96,7 +144,10 @@ describe('keyboard navigation', () => {
 
 describe('clipboard text', () => {
   it('reads what Excel and Google Sheets put on the clipboard', () => {
-    expect(parseTsv('a\tb\r\n1\t2\r\n')).toEqual([['a', 'b'], ['1', '2']]);
+    expect(parseTsv('a\tb\r\n1\t2\r\n')).toEqual([
+      ['a', 'b'],
+      ['1', '2'],
+    ]);
     expect(parseTsv('"multi\nline"\t"say ""hi"""')).toEqual([['multi\nline', 'say "hi"']]);
     expect(parseTsv('single')).toEqual([['single']]);
     expect(parseTsv('a\t\tc')).toEqual([['a', '', 'c']]);
@@ -104,14 +155,20 @@ describe('clipboard text', () => {
 
   it('round-trips any grid of text', () => {
     fc.assert(
-      fc.property(fc.array(fc.array(fc.string({ maxLength: 8 }), { minLength: 1, maxLength: 4 }), { minLength: 1, maxLength: 4 }), (grid) => {
-        const width = Math.max(...grid.map((r) => r.length));
-        // A last row that is a single empty field looks exactly like a trailing line break (in
-        // Excel's format too), so it cannot be told apart.
-        if (width === 1 && grid[grid.length - 1]![0] === '') return;
-        const rect = grid.map((r) => [...r, ...Array(width - r.length).fill('')]);
-        expect(parseTsv(toTsv(rect))).toEqual(rect);
-      }),
+      fc.property(
+        fc.array(fc.array(fc.string({ maxLength: 8 }), { minLength: 1, maxLength: 4 }), {
+          minLength: 1,
+          maxLength: 4,
+        }),
+        (grid) => {
+          const width = Math.max(...grid.map((r) => r.length));
+          // A last row that is a single empty field looks exactly like a trailing line break (in
+          // Excel's format too), so it cannot be told apart.
+          if (width === 1 && grid[grid.length - 1]![0] === '') return;
+          const rect = grid.map((r) => [...r, ...Array(width - r.length).fill('')]);
+          expect(parseTsv(toTsv(rect))).toEqual(rect);
+        },
+      ),
       { numRuns: 300 },
     );
   });

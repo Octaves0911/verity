@@ -18,7 +18,9 @@ async function typeInto(page: Page, row: number, col: number, text: string) {
   await page.keyboard.press('Enter');
 }
 
-test('the sample model: edit an input, the runway recalculates, and it survives a reload', async ({ page }) => {
+test('the sample model: edit an input, the runway recalculates, and it survives a reload', async ({
+  page,
+}) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Try the sample model' }).click();
   await expect(page).toHaveURL(/\/w\//);
@@ -98,7 +100,10 @@ test('keyboard editing, the formula bar, formula errors and undo', async ({ page
   await expect(cell(page, 0, 1)).toHaveText('');
 });
 
-test('fill down, copy and paste move formulas; inserted rows keep them pointing at the right cells', async ({ page, context }) => {
+test('fill down, copy and paste move formulas; inserted rows keep them pointing at the right cells', async ({
+  page,
+  context,
+}) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await openBlank(page);
   await typeInto(page, 0, 0, '1');
@@ -134,7 +139,9 @@ test('fill down, copy and paste move formulas; inserted rows keep them pointing 
   await expect(cell(page, 2, 1)).toHaveText('30');
 });
 
-test('freeze panes keep the top row in view, and the grid is announced as a grid', async ({ page }) => {
+test('freeze panes keep the top row in view, and the grid is announced as a grid', async ({
+  page,
+}) => {
   await openBlank(page);
   await typeInto(page, 0, 0, 'Header');
   const grid = page.getByRole('grid');
@@ -150,7 +157,9 @@ test('freeze panes keep the top row in view, and the grid is announced as a grid
   await expect(page.getByRole('rowheader', { name: '80', exact: true })).toBeVisible();
 });
 
-test('workbooks are listed on the home page and can be deleted after confirming', async ({ page }) => {
+test('workbooks are listed on the home page and can be deleted after confirming', async ({
+  page,
+}) => {
   await openBlank(page);
   await page.getByRole('link', { name: 'Back to workbooks' }).click();
   await expect(page.getByTestId('workbook-list')).toContainText('Untitled workbook');

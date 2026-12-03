@@ -24,6 +24,8 @@ export type {
 import type { MergeChoices, MergePreview } from './merge-view';
 export type { RevertPreview } from './revert-view';
 export type { OutputPick, ScenarioComparison, ScenarioOutput } from './scenario-compare';
+export type { CommentView, ProposalReview, ProposalSummary, ProposalView } from './proposals';
+import type { ProposalSummary, ProposalView } from './proposals';
 import type { OutputPick, ScenarioComparison } from './scenario-compare';
 import type { RevertPreview } from './revert-view';
 
@@ -316,7 +318,7 @@ export interface EngineApi {
   /** Merges with the conflict editor's choices. Fails with UNRESOLVED_CONFLICTS if any are left. */
   completeMerge(
     branch: string,
-    options: { choices?: MergeChoices; message?: string },
+    options: { choices?: MergeChoices; message?: string; proposalId?: string },
   ): { outcome: MergeView; state: WorkbookState };
   /** The undo screen's view of undoing a version, with the decisions so far. */
   previewRevert(commit: Hash, choices?: MergeChoices): RevertPreview;
@@ -326,6 +328,21 @@ export interface EngineApi {
     options: { choices?: MergeChoices; message?: string },
   ): { outcome: RevertView; state: WorkbookState };
   recoverable(): Recoverable;
+  /** Change proposals (pull requests) for this workbook, open ones first. */
+  listProposals(): ProposalSummary[];
+  /** Proposes merging `source` into `target`. */
+  createProposal(input: {
+    title: string;
+    description?: string;
+    source: string;
+    target: string;
+  }): ProposalView;
+  /** A proposal with its comments and a review of what merging it would do. */
+  getProposal(id: string): ProposalView;
+  /** Adds a comment, optionally pinned to a cell such as "Inputs!B6" in the proposed scenario. */
+  addProposalComment(id: string, input: { text: string; cell?: string }): ProposalView;
+  setCommentResolved(id: string, commentId: string, resolved: boolean): ProposalView;
+  setProposalStatus(id: string, status: 'open' | 'closed'): ProposalView;
   /**
    * Chosen cells (or, without picks, the key results) side by side in 2 to 4 scenarios.
    * The current scenario includes unsaved changes.
@@ -395,6 +412,12 @@ export const ENGINE_METHODS = [
   'previewRevert',
   'completeRevert',
   'recoverable',
+  'listProposals',
+  'createProposal',
+  'getProposal',
+  'addProposalComment',
+  'setCommentResolved',
+  'setProposalStatus',
   'compareScenarios',
   'restoreScenario',
   'recoverDiscarded',

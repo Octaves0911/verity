@@ -36,7 +36,9 @@ async function buildHistory(page: Page) {
   await expect(cell(page, 5, 1)).toHaveText('6');
 }
 
-test('the history shows every version, scenarios in their own lane, and filters', async ({ page }) => {
+test('the history shows every version, scenarios in their own lane, and filters', async ({
+  page,
+}) => {
   await buildHistory(page);
   await page.getByRole('button', { name: 'History' }).click();
   const panel = page.getByRole('complementary', { name: 'History' });
@@ -74,7 +76,9 @@ test('open an older version read-only, then go back to the latest', async ({ pag
   await expect(detail).toContainText('Lean, main');
   await detail.getByRole('button', { name: 'Open this version (read-only)' }).click();
 
-  await expect(page.getByRole('status').filter({ hasText: 'looking at an old version' })).toBeVisible();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'looking at an old version' }),
+  ).toBeVisible();
   await expect(page.getByTestId('scenario')).toContainText('Viewing an old version');
   await expect(cell(page, 5, 1)).toHaveText('5');
   await page.getByRole('tab', { name: 'Plan' }).click();

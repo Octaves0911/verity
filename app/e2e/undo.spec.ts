@@ -31,7 +31,9 @@ async function undoFromHistory(page: Page, message: RegExp) {
   await history.getByRole('button', { name: 'Undo this version (revert)' }).click();
 }
 
-test('undo an older version from History; later work is kept and nothing leaves the history', async ({ page }) => {
+test('undo an older version from History; later work is kept and nothing leaves the history', async ({
+  page,
+}) => {
   await openSample(page);
   await type(page, 1, 1, '12000000');
   await saveVersion(page, 'Update starting cash');
@@ -40,7 +42,9 @@ test('undo an older version from History; later work is kept and nothing leaves 
 
   await undoFromHistory(page, /^Update starting cash/);
   const screen = page.getByRole('region', { name: /Undo a version/ });
-  await expect(screen.getByTestId('revert-status')).toContainText('adds a new version to main that reverses it');
+  await expect(screen.getByTestId('revert-status')).toContainText(
+    'adds a new version to main that reverses it',
+  );
   await expect(screen.getByTestId('outcome-impact')).toContainText('Plan!F16');
   await screen.getByRole('button', { name: 'Undo this version' }).click();
 
@@ -48,7 +52,10 @@ test('undo an older version from History; later work is kept and nothing leaves 
   await expect(cell(page, 1, 1)).toHaveText('1,200,000');
   await expect(cell(page, 5, 1)).toHaveText('5');
   await page.getByRole('button', { name: 'History' }).click();
-  const list = page.getByRole('complementary', { name: 'History' }).getByTestId('history-list').getByRole('button');
+  const list = page
+    .getByRole('complementary', { name: 'History' })
+    .getByTestId('history-list')
+    .getByRole('button');
   await expect(list).toHaveCount(4);
   await expect(list.first()).toContainText('Revert "Update starting cash"');
 });
@@ -92,13 +99,22 @@ test('bring back a deleted scenario and discarded changes', async ({ page }) => 
   await page.getByRole('button', { name: 'Switch to main' }).click();
   await page.getByTestId('scenario').click();
   await page.getByRole('button', { name: 'Delete Lean' }).click();
-  await page.getByRole('dialog', { name: 'Delete this scenario?' }).getByRole('button', { name: 'Delete scenario' }).click();
-  await page.getByRole('dialog', { name: 'This scenario has work nowhere else' }).getByRole('button', { name: 'Delete anyway' }).click();
+  await page
+    .getByRole('dialog', { name: 'Delete this scenario?' })
+    .getByRole('button', { name: 'Delete scenario' })
+    .click();
+  await page
+    .getByRole('dialog', { name: 'This scenario has work nowhere else' })
+    .getByRole('button', { name: 'Delete anyway' })
+    .click();
 
   // Discard an edit too.
   await type(page, 7, 1, '9');
   await page.getByRole('button', { name: 'Discard changes' }).click();
-  await page.getByRole('dialog', { name: 'Discard unsaved changes?' }).getByRole('button', { name: 'Discard changes' }).click();
+  await page
+    .getByRole('dialog', { name: 'Discard unsaved changes?' })
+    .getByRole('button', { name: 'Discard changes' })
+    .click();
   await expect(cell(page, 7, 1)).toHaveText('2');
 
   await page.getByTestId('scenario').click();
@@ -107,15 +123,26 @@ test('bring back a deleted scenario and discarded changes', async ({ page }) => 
   await expect(deleted).toContainText('Two engineers');
   await expect(deleted).toContainText('Change Inputs!B8 from 2 to 9');
   await deleted.getByRole('button', { name: 'Bring back Lean' }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Brought back the scenario Lean' })).toBeVisible();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Brought back the scenario Lean' }),
+  ).toBeVisible();
 
   await page.getByTestId('scenario').click();
-  await page.getByRole('region', { name: 'Scenarios' }).getByRole('button', { name: /^Bring back discarded changes/ }).click();
+  await page
+    .getByRole('region', { name: 'Scenarios' })
+    .getByRole('button', { name: /^Bring back discarded changes/ })
+    .click();
   await expect(cell(page, 7, 1)).toHaveText('9');
   await expect(page.getByTestId('save-status')).toContainText('Unsaved changes');
 
   await page.getByTestId('scenario').click();
-  await page.getByRole('region', { name: 'Scenarios' }).getByRole('button', { name: 'Switch to Lean' }).click();
-  await page.getByRole('dialog', { name: 'You have unsaved changes' }).getByRole('button', { name: 'Discard and switch' }).click();
+  await page
+    .getByRole('region', { name: 'Scenarios' })
+    .getByRole('button', { name: 'Switch to Lean' })
+    .click();
+  await page
+    .getByRole('dialog', { name: 'You have unsaved changes' })
+    .getByRole('button', { name: 'Discard and switch' })
+    .click();
   await expect(cell(page, 5, 1)).toHaveText('2');
 });

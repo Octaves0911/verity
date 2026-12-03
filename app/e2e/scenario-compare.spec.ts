@@ -20,7 +20,9 @@ async function scenarioWith(page: Page, name: string, engineers: string) {
   await expect(cell(page, 5, 1)).toHaveText('4');
 }
 
-test('compare three scenarios side by side on the key results, and add a cell', async ({ page }) => {
+test('compare three scenarios side by side on the key results, and add a cell', async ({
+  page,
+}) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Try the sample model' }).click();
   await page.getByRole('tab', { name: 'Inputs' }).click();
@@ -30,7 +32,13 @@ test('compare three scenarios side by side on the key results, and add a cell', 
   await page.getByRole('button', { name: 'Compare scenarios' }).click();
   const screen = page.getByRole('region', { name: 'Compare scenarios' });
   const table = screen.getByTestId('scenario-table');
-  await expect(table.getByRole('columnheader')).toHaveText(['Result', 'main', 'Aggressive', 'Lean', 'Remove']);
+  await expect(table.getByRole('columnheader')).toHaveText([
+    'Result',
+    'main',
+    'Aggressive',
+    'Lean',
+    'Remove',
+  ]);
   const runway = table.getByRole('row', { name: /Runway \(months\)/ });
   await expect(runway).toContainText('14');
   await expect(runway).toContainText('19');

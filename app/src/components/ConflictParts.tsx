@@ -153,6 +153,7 @@ export function OutcomeSection({
   pending,
   acknowledged,
   onAcknowledge,
+  showAcknowledge = true,
 }: {
   title: string;
   changes: CompareView;
@@ -161,9 +162,11 @@ export function OutcomeSection({
   pending: boolean;
   acknowledged: boolean;
   onAcknowledge(on: boolean): void;
+  /** Offer the "I have looked at these" tick (not needed when reviewing only). */
+  showAcknowledge?: boolean;
 }) {
   const risks = changes.risks;
-  const needsAck = needsAcknowledgement(changes, warnings);
+  const needsAck = showAcknowledge && needsAcknowledgement(changes, warnings);
   const top = changes.sheets
     .flatMap((s) => s.impacted.map((c) => ({ ...c, sheet: s.name })))
     .sort(

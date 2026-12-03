@@ -18,7 +18,11 @@ async function setup(rows = 10, cols = 4): Promise<{ engine: AsyncEngine; sheetI
 describe('change summary (what "Save version" would save)', () => {
   it('is empty when nothing changed', async () => {
     const { engine } = await setup();
-    expect(await engine.changeSummary()).toMatchObject({ empty: true, sheets: [], suggestedMessage: 'No changes' });
+    expect(await engine.changeSummary()).toMatchObject({
+      empty: true,
+      sheets: [],
+      suggestedMessage: 'No changes',
+    });
   });
 
   it('names a single cell change with its old and new value', async () => {
@@ -29,7 +33,10 @@ describe('change summary (what "Save version" would save)', () => {
     expect((await engine.changeSummary()).suggestedMessage).toBe('Change Inputs!B6 from 4 to 7');
     await engine.setCells(sheetId, [{ row: 5, col: 1, input: '' }]);
     expect((await engine.changeSummary()).suggestedMessage).toBe('Clear Inputs!B6');
-    await engine.setCells(sheetId, [{ row: 0, col: 0, input: '=SUM(B1:B9)' }, { row: 5, col: 1, input: '4' }]);
+    await engine.setCells(sheetId, [
+      { row: 0, col: 0, input: '=SUM(B1:B9)' },
+      { row: 5, col: 1, input: '4' },
+    ]);
     expect((await engine.changeSummary()).suggestedMessage).toBe('Set Inputs!A1 to =SUM(B1:B9)');
   });
 
@@ -43,7 +50,12 @@ describe('change summary (what "Save version" would save)', () => {
     const summary = await engine.changeSummary();
     expect(summary.suggestedMessage).toBe('Edit 2 cells, insert 2 rows in Inputs');
     expect(summary.sheets).toEqual([
-      expect.objectContaining({ name: 'Inputs', status: 'changed', cellsChanged: 2, rowsInserted: 2 }),
+      expect.objectContaining({
+        name: 'Inputs',
+        status: 'changed',
+        cellsChanged: 2,
+        rowsInserted: 2,
+      }),
     ]);
   });
 
@@ -96,7 +108,9 @@ describe('scenarios', () => {
     await engine.commit({ message: 'on other' });
     await engine.switchBranch('main');
     await engine.setCells(sheetId, [{ row: 1, col: 1, input: 'unsaved' }]);
-    await expect(engine.switchBranch('Other')).rejects.toMatchObject({ code: 'DIRTY_WORKING_TREE' });
+    await expect(engine.switchBranch('Other')).rejects.toMatchObject({
+      code: 'DIRTY_WORKING_TREE',
+    });
     const after = await engine.switchBranch('Other', { discard: true });
     expect(after).toMatchObject({ dirty: false, head: { name: 'Other' } });
   });
@@ -108,8 +122,12 @@ describe('scenarios', () => {
     await engine.commit({ message: 'draft work' });
     let state = await engine.renameBranch('Draft', 'Final');
     expect(state.head).toEqual({ kind: 'branch', name: 'Final' });
-    await expect(engine.renameBranch('Final', 'bad:name')).rejects.toMatchObject({ code: 'INVALID_BRANCH_NAME' });
-    await expect(engine.deleteBranch('Final')).rejects.toMatchObject({ code: 'CANNOT_DELETE_CURRENT' });
+    await expect(engine.renameBranch('Final', 'bad:name')).rejects.toMatchObject({
+      code: 'INVALID_BRANCH_NAME',
+    });
+    await expect(engine.deleteBranch('Final')).rejects.toMatchObject({
+      code: 'CANNOT_DELETE_CURRENT',
+    });
     await engine.switchBranch('main');
     await expect(engine.deleteBranch('Final')).rejects.toMatchObject({ code: 'UNMERGED_BRANCH' });
     state = await engine.deleteBranch('Final', { force: true });
@@ -136,7 +154,11 @@ describe('version details', () => {
       isHead: false,
     });
     expect(detail.changes.suggestedMessage).toBe('Set Inputs!B6 to 4');
-    expect(await engine.commitDetail(three)).toMatchObject({ tipOf: ['Lean'], containedIn: ['Lean'], isHead: true });
+    expect(await engine.commitDetail(three)).toMatchObject({
+      tipOf: ['Lean'],
+      containedIn: ['Lean'],
+      isHead: true,
+    });
 
     const root = await engine.commitDetail(first.hash);
     expect(root.item.parents).toEqual([]);
@@ -151,7 +173,9 @@ describe('version details', () => {
     const viewing = await engine.viewCommit(before);
     expect(viewing.head).toEqual({ kind: 'detached', commit: before });
     expect((await engine.getSheet(sheetId)).cells).toEqual([]);
-    await expect(engine.setCells(sheetId, [{ row: 0, col: 0, input: 'x' }])).rejects.toMatchObject({ code: 'DETACHED_HEAD' });
+    await expect(engine.setCells(sheetId, [{ row: 0, col: 0, input: 'x' }])).rejects.toMatchObject({
+      code: 'DETACHED_HEAD',
+    });
     expect((await engine.commitDetail(before)).isHead).toBe(true);
     const back = await engine.switchBranch('main');
     expect(back.head).toEqual({ kind: 'branch', name: 'main' });

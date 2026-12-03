@@ -22,7 +22,9 @@ async function saveVersion(page: Page) {
   await expect(d).toBeHidden();
 }
 
-test('unsaved changes are highlighted with their kind, and the numbers they moved are listed', async ({ page }) => {
+test('unsaved changes are highlighted with their kind, and the numbers they moved are listed', async ({
+  page,
+}) => {
   await openSample(page);
   await page.getByRole('tab', { name: 'Inputs' }).click();
   await type(page, 5, 1, '7');
@@ -70,7 +72,9 @@ test('a formula typed over is flagged as something to check', async ({ page }) =
   await expect(edits).toContainText('formula replaced by a value');
 });
 
-test('compare the current scenario with another one, and a version from history', async ({ page }) => {
+test('compare the current scenario with another one, and a version from history', async ({
+  page,
+}) => {
   await openSample(page);
   await page.getByRole('tab', { name: 'Inputs' }).click();
   await page.getByTestId('scenario').click();
@@ -81,8 +85,12 @@ test('compare the current scenario with another one, and a version from history'
 
   await page.getByRole('button', { name: 'Compare (diff)' }).click();
   const panel = page.getByRole('complementary', { name: 'Compare' });
-  await panel.getByLabel("What's on screen, compared with").selectOption({ label: 'The scenario main' });
-  await expect(panel.getByTestId('compare-summary')).toContainText('the scenario main: 1 cell edited');
+  await panel
+    .getByLabel("What's on screen, compared with")
+    .selectOption({ label: 'The scenario main' });
+  await expect(panel.getByTestId('compare-summary')).toContainText(
+    'the scenario main: 1 cell edited',
+  );
   await expect(cell(page, 5, 1)).toHaveAttribute('data-diff', 'changed');
 
   // From history: compare the very first version with what's on screen.
@@ -90,5 +98,7 @@ test('compare the current scenario with another one, and a version from history'
   const history = page.getByRole('complementary', { name: 'History' });
   await history.getByRole('button', { name: /^Start tracking/ }).click();
   await history.getByRole('button', { name: "Compare with what's on screen" }).click();
-  await expect(page.getByRole('complementary', { name: 'Compare' }).getByTestId('compare-summary')).toContainText('Compared with version');
+  await expect(
+    page.getByRole('complementary', { name: 'Compare' }).getByTestId('compare-summary'),
+  ).toContainText('Compared with version');
 });

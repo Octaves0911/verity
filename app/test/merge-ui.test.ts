@@ -38,7 +38,13 @@ describe('merge preview for the conflict editor', () => {
   it('describes a same-cell conflict with names, addresses and the three versions', async () => {
     const { engine } = await diverged();
     const preview = await engine.previewMerge('Lean');
-    expect(preview).toMatchObject({ status: 'conflicts', ours: 'main', theirs: 'Lean', incoming: 1, unresolved: 1 });
+    expect(preview).toMatchObject({
+      status: 'conflicts',
+      ours: 'main',
+      theirs: 'Lean',
+      incoming: 1,
+      unresolved: 1,
+    });
     expect(preview.conflicts).toEqual([
       expect.objectContaining({
         kind: 'cell',
@@ -64,7 +70,9 @@ describe('merge preview for the conflict editor', () => {
   it('merges once every conflict has a decision, and the merge has two parents', async () => {
     const { engine, sheetId } = await diverged();
     const id = (await engine.previewMerge('Lean')).conflicts[0]!.id;
-    await expect(engine.completeMerge('Lean', {})).rejects.toMatchObject({ code: 'UNRESOLVED_CONFLICTS' });
+    await expect(engine.completeMerge('Lean', {})).rejects.toMatchObject({
+      code: 'UNRESOLVED_CONFLICTS',
+    });
 
     const ready = await engine.previewMerge('Lean', { [id]: { choice: 'theirs' } });
     expect(ready).toMatchObject({ status: 'ready', unresolved: 0 });
@@ -73,7 +81,10 @@ describe('merge preview for the conflict editor', () => {
     const impacted = ready.changes!.sheets[0]!.impacted.find((c) => c.address === 'C1');
     expect(impacted).toMatchObject({ before: '60', after: '30' });
 
-    const { outcome, state } = await engine.completeMerge('Lean', { choices: { [id]: { choice: 'theirs' } }, message: 'Go lean' });
+    const { outcome, state } = await engine.completeMerge('Lean', {
+      choices: { [id]: { choice: 'theirs' } },
+      message: 'Go lean',
+    });
     expect(outcome.status).toBe('merged');
     expect(state.dirty).toBe(false);
     expect(await valueAt(engine, sheetId, 5, 1)).toBe('3');
@@ -87,8 +98,13 @@ describe('merge preview for the conflict editor', () => {
   it('accepts a typed-in answer, including a formula, and explains a mistake in it', async () => {
     const { engine, sheetId } = await diverged();
     const id = (await engine.previewMerge('Lean')).conflicts[0]!.id;
-    const bad = await engine.previewMerge('Lean', { [id]: { choice: 'custom-input', input: '=SUM(B1' } });
-    expect(bad.conflicts[0]).toMatchObject({ resolved: false, inputError: expect.stringContaining(')') });
+    const bad = await engine.previewMerge('Lean', {
+      [id]: { choice: 'custom-input', input: '=SUM(B1' },
+    });
+    expect(bad.conflicts[0]).toMatchObject({
+      resolved: false,
+      inputError: expect.stringContaining(')'),
+    });
     expect(bad.unresolved).toBe(1);
 
     const good = { [id]: { choice: 'custom-input' as const, input: '=B8+3' } };

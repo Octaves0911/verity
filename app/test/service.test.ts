@@ -20,14 +20,21 @@ async function blankWorkbook(engine: AsyncEngine) {
   return { state, sheetId: state.sheets[0]!.id };
 }
 
-const valueOf = (view: { cells: Array<{ row: number; col: number; value: unknown }> }, row: number, col: number) =>
-  view.cells.find((c) => c.row === row && c.col === col)?.value;
+const valueOf = (
+  view: { cells: Array<{ row: number; col: number; value: unknown }> },
+  row: number,
+  col: number,
+) => view.cells.find((c) => c.row === row && c.col === col)?.value;
 
 describe('engine service through the worker boundary', () => {
   it('creates a workbook, takes typed input and calculates', async () => {
     const engine = tab(freshDatabaseName());
     const { state, sheetId } = await blankWorkbook(engine);
-    expect(state).toMatchObject({ name: 'Runway', dirty: false, head: { kind: 'branch', name: 'main' } });
+    expect(state).toMatchObject({
+      name: 'Runway',
+      dirty: false,
+      head: { kind: 'branch', name: 'main' },
+    });
 
     const result = await engine.setCells(sheetId, [
       { row: 0, col: 0, input: '1,200' },
@@ -37,14 +44,20 @@ describe('engine service through the worker boundary', () => {
       { row: 4, col: 0, input: "'00123" },
     ]);
     expect(result.applied).toBe(4);
-    expect(result.rejected).toEqual([{ row: 3, col: 0, message: expect.stringContaining(')'), position: expect.any(Number) }]);
+    expect(result.rejected).toEqual([
+      { row: 3, col: 0, message: expect.stringContaining(')'), position: expect.any(Number) },
+    ]);
     expect(result.state.dirty).toBe(true);
 
     const view = await engine.getSheet(sheetId);
     expect(valueOf(view, 2, 0)).toBe(900);
     expect(view.cells.find((c) => c.row === 2)?.input).toBe('=A1-A2');
     expect(view.cells.find((c) => c.row === 4)).toMatchObject({ input: "'00123", value: '00123' });
-    expect((await engine.getSheet(sheetId, { row0: 1, row1: 2, col0: 0, col1: 0 })).cells.map((c) => c.row)).toEqual([1, 2]);
+    expect(
+      (await engine.getSheet(sheetId, { row0: 1, row1: 2, col0: 0, col1: 0 })).cells.map(
+        (c) => c.row,
+      ),
+    ).toEqual([1, 2]);
   });
 
   it('saves an edit before answering, so a reload right after it loses nothing', async () => {
@@ -70,7 +83,10 @@ describe('engine service through the worker boundary', () => {
 
     const reloaded = tab(name);
     await reloaded.openWorkbook(state.workbookId);
-    expect((await reloaded.log()).map((item) => item.message)).toEqual(['Add cash', 'Start tracking']);
+    expect((await reloaded.log()).map((item) => item.message)).toEqual([
+      'Add cash',
+      'Start tracking',
+    ]);
     expect((await reloaded.verifyIntegrity()).ok).toBe(true);
   });
 
@@ -114,9 +130,15 @@ describe('engine service through the worker boundary', () => {
     });
     const { sheetId } = await blankWorkbook(engine);
     fail = true;
-    await expect(engine.setCells(sheetId, [{ row: 0, col: 0, input: '1' }])).rejects.toThrow('quota exceeded');
+    await expect(engine.setCells(sheetId, [{ row: 0, col: 0, input: '1' }])).rejects.toThrow(
+      'quota exceeded',
+    );
     const state = await engine.getState();
-    expect(state).toMatchObject({ dirty: false, canUndo: false, saveError: { message: 'quota exceeded' } });
+    expect(state).toMatchObject({
+      dirty: false,
+      canUndo: false,
+      saveError: { message: 'quota exceeded' },
+    });
     expect((await engine.getSheet(sheetId)).cells).toEqual([]);
     fail = false;
     const ok = await engine.setCells(sheetId, [{ row: 0, col: 0, input: '2' }]);
@@ -129,13 +151,19 @@ describe('engine service through the worker boundary', () => {
     const edit = engine.setCells(sheetId, [{ row: 0, col: 0, input: '7' }]);
     const saved = engine.commit({ message: 'Includes the edit' });
     await Promise.all([edit, saved]);
-    const diff = await engine.diff({ kind: 'commit', hash: (await engine.getState()).headCommit }, { kind: 'working' });
+    const diff = await engine.diff(
+      { kind: 'commit', hash: (await engine.getState()).headCommit },
+      { kind: 'working' },
+    );
     expect(diff.sheets).toEqual([]);
   });
 
   it('sends engine errors across with their codes', async () => {
     const engine = tab(freshDatabaseName());
-    await expect(engine.getState()).rejects.toMatchObject({ name: 'EngineError', code: 'NO_WORKBOOK_OPEN' });
+    await expect(engine.getState()).rejects.toMatchObject({
+      name: 'EngineError',
+      code: 'NO_WORKBOOK_OPEN',
+    });
     await blankWorkbook(engine);
     const error = await engine.commit({ message: 'Nothing' }).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(EngineError);
@@ -148,12 +176,10 @@ describe('engine service through the worker boundary', () => {
     // A client that asks the server for things that are not part of the API.
     const channel = new MessageChannel();
     serve(t.service, channel.port1 as unknown as RpcPort, ENGINE_METHODS);
-    const client = connect<Record<string, () => Promise<unknown>>>(channel.port2 as unknown as RpcPort, [
-      'constructor',
-      'run',
-      'durable',
-      'toString',
-    ]);
+    const client = connect<Record<string, () => Promise<unknown>>>(
+      channel.port2 as unknown as RpcPort,
+      ['constructor', 'run', 'durable', 'toString'],
+    );
     for (const method of ['constructor', 'run', 'durable', 'toString']) {
       await expect(client[method]!()).rejects.toThrow(`Unknown engine method: ${method}`);
     }
@@ -170,7 +196,9 @@ describe('engine service through the worker boundary', () => {
 
     await a.createBranch('From tab A');
     // Tab B's edit is refused as it is saved, and not kept in memory either.
-    await expect(b.setCells(sheetId, [{ row: 0, col: 0, input: '1' }])).rejects.toMatchObject({ code: 'CHANGED_ELSEWHERE' });
+    await expect(b.setCells(sheetId, [{ row: 0, col: 0, input: '1' }])).rejects.toMatchObject({
+      code: 'CHANGED_ELSEWHERE',
+    });
     expect((await b.getState()).dirty).toBe(false);
 
     const fresh = tab(name);
@@ -181,19 +209,28 @@ describe('engine service through the worker boundary', () => {
   it('imports a file, branches, merges, undoes and exports through the same API', async () => {
     const engine = tab(freshDatabaseName());
     await engine.setAuthor({ name: 'Aman' });
-    const bytes = new Uint8Array(readFileSync(join(__dirname, '..', '..', 'samples', 'startup-runway.xlsx')));
-    const { state, report } = await engine.createWorkbook({ name: 'Runway', source: { fileName: 'startup-runway.xlsx', bytes } });
+    const bytes = new Uint8Array(
+      readFileSync(join(__dirname, '..', '..', 'samples', 'startup-runway.xlsx')),
+    );
+    const { state, report } = await engine.createWorkbook({
+      name: 'Runway',
+      source: { fileName: 'startup-runway.xlsx', bytes },
+    });
     expect(report).toMatchObject({ format: 'xlsx', formulaCount: 62, issues: [] });
     const inputs = state.sheets.find((s) => s.name === 'Inputs')!.id;
     const plan = state.sheets.find((s) => s.name === 'Plan')!.id;
-    const runway = async () => valueOf(await engine.getSheet(plan, { row0: 15, row1: 15, col0: 5, col1: 5 }), 15, 5);
+    const runway = async () =>
+      valueOf(await engine.getSheet(plan, { row0: 15, row1: 15, col0: 5, col1: 5 }), 15, 5);
     expect(await runway()).toBe(14);
 
     await engine.createBranch('More hiring');
     await engine.switchBranch('More hiring');
     await engine.setCells(inputs, [{ row: 5, col: 1, input: '7' }]);
     await engine.commit({ message: 'Hire three more engineers' });
-    const impact = await engine.semanticDiff({ kind: 'branch', name: 'main' }, { kind: 'branch', name: 'More hiring' });
+    const impact = await engine.semanticDiff(
+      { kind: 'branch', name: 'main' },
+      { kind: 'branch', name: 'More hiring' },
+    );
     expect(impact.counts.edited).toBe(1);
     expect(await runway()).toBeLessThan(14);
 

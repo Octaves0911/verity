@@ -2,7 +2,8 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { edgePath, layoutGraph, reachable, type GraphInput } from '../src/lib/history/graph';
 
-const laneOf = (layout: ReturnType<typeof layoutGraph>, hash: string) => layout.nodes.find((n) => n.hash === hash)!.lane;
+const laneOf = (layout: ReturnType<typeof layoutGraph>, hash: string) =>
+  layout.nodes.find((n) => n.hash === hash)!.lane;
 
 describe('layoutGraph', () => {
   it('puts a straight history in one lane', () => {
@@ -80,19 +81,28 @@ describe('layoutGraph', () => {
     expect(items).toHaveLength(20);
     const layout = layoutGraph(items);
     expect(layout.width).toBe(2);
-    expect(new Set(items.filter((i) => i.hash.startsWith('m')).map((i) => laneOf(layout, i.hash)))).toEqual(new Set([0]));
-    expect(new Set(items.filter((i) => i.hash.startsWith('s')).map((i) => laneOf(layout, i.hash)))).toEqual(new Set([1]));
+    expect(
+      new Set(items.filter((i) => i.hash.startsWith('m')).map((i) => laneOf(layout, i.hash))),
+    ).toEqual(new Set([0]));
+    expect(
+      new Set(items.filter((i) => i.hash.startsWith('s')).map((i) => laneOf(layout, i.hash))),
+    ).toEqual(new Set([1]));
   });
 
   it('runs links to versions that are not listed to the bottom', () => {
     const layout = layoutGraph([{ hash: 'b', parents: ['missing'] }]);
-    expect(layout.edges).toEqual([{ from: 'b', to: 'missing', fromRow: 0, toRow: 1, lanes: [0, 0], merge: false }]);
+    expect(layout.edges).toEqual([
+      { from: 'b', to: 'missing', fromRow: 0, toRow: 1, lanes: [0, 0], merge: false },
+    ]);
   });
 
   /** Random histories: each version picks 1-2 parents among older versions (or none). */
   const historyArb = fc.integer({ min: 1, max: 30 }).chain((n) =>
     fc
-      .array(fc.tuple(fc.nat(), fc.nat(), fc.integer({ min: 0, max: 9 })), { minLength: n, maxLength: n })
+      .array(fc.tuple(fc.nat(), fc.nat(), fc.integer({ min: 0, max: 9 })), {
+        minLength: n,
+        maxLength: n,
+      })
       .map((picks) => {
         // Index 0 is the oldest; we build parents among smaller indexes, then list newest first.
         const items: GraphInput[] = picks.map(([a, b, kind], i) => {
@@ -154,7 +164,11 @@ describe('helpers', () => {
   it('draws straight lines in a lane and curves between lanes', () => {
     const x = (lane: number) => 10 + lane * 10;
     const y = (row: number) => row * 20;
-    expect(edgePath({ from: 'a', to: 'b', fromRow: 0, toRow: 2, lanes: [0, 0, 0], merge: false }, x, y)).toBe('M 10 0 L 10 20 L 10 40');
-    expect(edgePath({ from: 'a', to: 'b', fromRow: 0, toRow: 1, lanes: [1, 0], merge: false }, x, y)).toBe('M 20 0 C 20 10, 10 10, 10 20');
+    expect(
+      edgePath({ from: 'a', to: 'b', fromRow: 0, toRow: 2, lanes: [0, 0, 0], merge: false }, x, y),
+    ).toBe('M 10 0 L 10 20 L 10 40');
+    expect(
+      edgePath({ from: 'a', to: 'b', fromRow: 0, toRow: 1, lanes: [1, 0], merge: false }, x, y),
+    ).toBe('M 20 0 C 20 10, 10 10, 10 20');
   });
 });

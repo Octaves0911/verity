@@ -44,7 +44,9 @@ test('merge with a conflict: see the three versions, decide, and merge', async (
   await (await menu(page)).getByRole('button', { name: 'Merge Lean into main' }).click();
 
   const screen = page.getByRole('region', { name: 'Merge Lean into main' });
-  await expect(screen.getByTestId('merge-status')).toContainText('1 version comes in from Lean. 1 conflict still needs a decision.');
+  await expect(screen.getByTestId('merge-status')).toContainText(
+    '1 version comes in from Lean. 1 conflict still needs a decision.',
+  );
   await expect(page.getByRole('grid')).toBeHidden();
   const card = screen.getByTestId('conflict-card');
   await expect(card).toContainText('Both scenarios changed Inputs!B6');
@@ -66,7 +68,11 @@ test('merge with a conflict: see the three versions, decide, and merge', async (
   await expect(cell(page, 5, 1)).toHaveText('3');
   await expect(cell(page, 7, 1)).toHaveText('1');
   await page.getByRole('button', { name: 'History' }).click();
-  const first = page.getByRole('complementary', { name: 'History' }).getByTestId('history-list').getByRole('button').first();
+  const first = page
+    .getByRole('complementary', { name: 'History' })
+    .getByTestId('history-list')
+    .getByRole('button')
+    .first();
   await expect(first).toContainText('Merge "Lean" into "main"');
   await expect(first).toContainText('merge');
 });
@@ -78,21 +84,28 @@ test('type your own answer for a conflicting cell; a mistake is explained', asyn
   const answer = screen.getByLabel('Your answer for conflict 1');
   await answer.fill('=MAX(3');
   await expect(screen.getByRole('alert')).toContainText(')');
-  await expect(screen.getByRole('button', { name: 'Merge (creates a merge version)' })).toBeDisabled();
+  await expect(
+    screen.getByRole('button', { name: 'Merge (creates a merge version)' }),
+  ).toBeDisabled();
   await answer.fill('5');
   await expect(screen.getByTestId('merge-progress')).toHaveText('1 of 1 conflict decided');
   await screen.getByRole('button', { name: 'Merge (creates a merge version)' }).click();
   await expect(cell(page, 5, 1)).toHaveText('5');
 });
 
-test('merging with unsaved changes asks to save first; cancel leaves everything as it was', async ({ page }) => {
+test('merging with unsaved changes asks to save first; cancel leaves everything as it was', async ({
+  page,
+}) => {
   await twoScenarios(page);
   await type(page, 2, 1, '20000');
   await (await menu(page)).getByRole('button', { name: 'Merge Lean into main' }).click();
   const prompt = page.getByRole('dialog', { name: 'You have unsaved changes' });
   await expect(prompt).toContainText('works on saved versions only');
   await prompt.getByRole('button', { name: 'Save version first' }).click();
-  await page.getByRole('dialog', { name: 'Save version (commit)' }).getByRole('button', { name: 'Save version' }).click();
+  await page
+    .getByRole('dialog', { name: 'Save version (commit)' })
+    .getByRole('button', { name: 'Save version' })
+    .click();
   const screen = page.getByRole('region', { name: 'Merge Lean into main' });
   await expect(screen.getByTestId('conflict-card')).toBeVisible();
   await screen.getByRole('button', { name: 'Cancel merge' }).click();
@@ -112,7 +125,9 @@ test('a scenario with nothing of its own just moves forward', async ({ page }) =
   await (await menu(page)).getByRole('button', { name: 'Switch to main' }).click();
   await (await menu(page)).getByRole('button', { name: 'Merge Ahead into main' }).click();
   const screen = page.getByRole('region', { name: 'Merge Ahead into main' });
-  await expect(screen.getByTestId('merge-status')).toContainText('simply moves main forward to include 1 version');
+  await expect(screen.getByTestId('merge-status')).toContainText(
+    'simply moves main forward to include 1 version',
+  );
   await screen.getByRole('button', { name: 'Move main forward' }).click();
   await expect(cell(page, 5, 1)).toHaveText('5');
 });

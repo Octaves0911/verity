@@ -10,6 +10,8 @@ export interface MergeScreenProps {
   state: WorkbookState;
   /** The scenario being merged into the current one. */
   theirs: string;
+  /** The change proposal being merged, if any; it is marked as merged. */
+  proposal?: { id: string; number: number; title: string } | null;
   onMerged(next: WorkbookState, summary: string): void;
   onCancel(): void;
 }
@@ -18,12 +20,16 @@ export interface MergeScreenProps {
  * Merge a scenario into the current one. Lists every conflict with the original, yours and theirs,
  * and only merges once each has a decision and any warnings the merge brings have been looked at.
  */
-export function MergeScreen({ state, theirs, onMerged, onCancel }: MergeScreenProps) {
+export function MergeScreen({ state, theirs, proposal, onMerged, onCancel }: MergeScreenProps) {
   const ours = state.head.kind === 'branch' ? state.head.name : '';
   const [choices, setChoices] = useState<MergeChoices>({});
   const [preview, setPreview] = useState<MergePreview | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [message, setMessage] = useState(`Merge "${theirs}" into "${ours}"`);
+  const [message, setMessage] = useState(
+    proposal
+      ? `Merge proposal #${proposal.number} "${proposal.title}" (${theirs} into ${ours})`
+      : `Merge "${theirs}" into "${ours}"`,
+  );
   const [acknowledged, setAcknowledged] = useState(false);
   const [busy, setBusy] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -71,7 +77,11 @@ export function MergeScreen({ state, theirs, onMerged, onCancel }: MergeScreenPr
     setBusy(true);
     setError(null);
     try {
-      const { outcome, state: next } = await engine.completeMerge(theirs, { choices, message });
+      const { outcome, state: next } = await engine.completeMerge(theirs, {
+        choices,
+        message,
+        ...(proposal ? { proposalId: proposal.id } : {}),
+      });
       const summary =
         outcome.status === 'fast-forward'
           ? `${ours} moved forward to include ${plural(preview.incoming, 'version')} from ${theirs}.`

@@ -32,9 +32,17 @@ describe('undo a version', () => {
     await engine.commit({ message: 'Tools price rise' });
 
     const preview = await engine.previewRevert(typo);
-    expect(preview).toMatchObject({ status: 'ready', target: { message: 'Update rent', author: 'Aman' }, conflicts: [] });
-    expect(preview.changes!.sheets[0]!.edited).toEqual([expect.objectContaining({ address: 'B1', before: '40000', after: '4000' })]);
-    expect(preview.changes!.sheets[0]!.impacted).toEqual([expect.objectContaining({ address: 'B3', before: '40750', after: '4750' })]);
+    expect(preview).toMatchObject({
+      status: 'ready',
+      target: { message: 'Update rent', author: 'Aman' },
+      conflicts: [],
+    });
+    expect(preview.changes!.sheets[0]!.edited).toEqual([
+      expect.objectContaining({ address: 'B1', before: '40000', after: '4000' }),
+    ]);
+    expect(preview.changes!.sheets[0]!.impacted).toEqual([
+      expect.objectContaining({ address: 'B3', before: '40750', after: '4750' }),
+    ]);
 
     const { outcome } = await engine.completeRevert(typo, {});
     expect(outcome.status).toBe('reverted');
@@ -63,10 +71,17 @@ describe('undo a version', () => {
         { choice: 'theirs', label: 'Undo it (back to before that version)' },
       ],
     });
-    await expect(engine.completeRevert(raise, {})).rejects.toMatchObject({ code: 'UNRESOLVED_CONFLICTS' });
+    await expect(engine.completeRevert(raise, {})).rejects.toMatchObject({
+      code: 'UNRESOLVED_CONFLICTS',
+    });
     // Keeping the later value leaves nothing to undo.
-    expect((await engine.previewRevert(raise, { [conflict.id]: { choice: 'ours' } })).status).toBe('no-changes');
-    await engine.completeRevert(raise, { choices: { [conflict.id]: { choice: 'custom-input', input: '4200' } }, message: 'Settle rent' });
+    expect((await engine.previewRevert(raise, { [conflict.id]: { choice: 'ours' } })).status).toBe(
+      'no-changes',
+    );
+    await engine.completeRevert(raise, {
+      choices: { [conflict.id]: { choice: 'custom-input', input: '4200' } },
+      message: 'Settle rent',
+    });
     expect(await input(engine, sheetId, 0, 1)).toBe('4200');
     expect((await engine.log())[0]!.message).toBe('Settle rent');
   });
@@ -74,12 +89,18 @@ describe('undo a version', () => {
   it('says why a version cannot be undone', async () => {
     const { engine, sheetId, first } = await setup();
     const root = (await engine.log()).at(-1)!.hash;
-    expect(await engine.previewRevert(root)).toMatchObject({ status: 'not-allowed', reason: expect.stringContaining('first version') });
+    expect(await engine.previewRevert(root)).toMatchObject({
+      status: 'not-allowed',
+      reason: expect.stringContaining('first version'),
+    });
     await engine.createBranch('Other');
     await engine.setCells(sheetId, [{ row: 5, col: 0, input: 'x' }]);
     const { commit: elsewhere } = await engine.commit({ message: 'Only on Other' });
     await engine.switchBranch('main');
-    expect(await engine.previewRevert(elsewhere)).toMatchObject({ status: 'not-allowed', reason: expect.stringContaining("main's history") });
+    expect(await engine.previewRevert(elsewhere)).toMatchObject({
+      status: 'not-allowed',
+      reason: expect.stringContaining("main's history"),
+    });
     await engine.setCells(sheetId, [{ row: 0, col: 1, input: '1' }]);
     await engine.commit({ message: 'one' });
     const { commit: one } = { commit: (await engine.getState()).headCommit };
@@ -99,7 +120,9 @@ describe('recovering deleted work', () => {
     await engine.deleteBranch('Lean', { force: true });
 
     const found = await engine.recoverable();
-    expect(found.scenarios).toEqual([expect.objectContaining({ name: 'Lean', lastMessage: 'Cheaper office', nameTaken: false })]);
+    expect(found.scenarios).toEqual([
+      expect.objectContaining({ name: 'Lean', lastMessage: 'Cheaper office', nameTaken: false }),
+    ]);
     let state = await engine.restoreScenario('Lean');
     expect(state.branches.map((b) => b.name)).toEqual(['main', 'Lean']);
     expect((await engine.recoverable()).scenarios).toEqual([]);
@@ -116,7 +139,10 @@ describe('recovering deleted work', () => {
 
   it('brings discarded changes back on top of what is there now', async () => {
     const { engine, sheetId } = await setup();
-    await engine.setCells(sheetId, [{ row: 4, col: 0, input: 'Insurance' }, { row: 4, col: 1, input: '120' }]);
+    await engine.setCells(sheetId, [
+      { row: 4, col: 0, input: 'Insurance' },
+      { row: 4, col: 1, input: '120' },
+    ]);
     await engine.discardChanges();
     expect(await input(engine, sheetId, 4, 0)).toBeUndefined();
     await engine.setCells(sheetId, [{ row: 6, col: 0, input: 'since then' }]);
@@ -135,7 +161,9 @@ describe('recovering deleted work', () => {
     await engine.discardChanges();
     await engine.setCells(sheetId, [{ row: 0, col: 1, input: '4100' }]);
     const { discarded } = await engine.recoverable();
-    await expect(engine.recoverDiscarded(discarded[0]!.id)).rejects.toMatchObject({ code: 'UNRESOLVED_CONFLICTS' });
+    await expect(engine.recoverDiscarded(discarded[0]!.id)).rejects.toMatchObject({
+      code: 'UNRESOLVED_CONFLICTS',
+    });
     expect(await input(engine, sheetId, 0, 1)).toBe('4100');
   });
 });

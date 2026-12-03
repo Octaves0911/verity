@@ -41,11 +41,15 @@ test('save a version with the suggested message', async ({ page }) => {
   await save.click();
   await expect(page.getByTestId('change-list')).toContainText('Inputs: 1 cell changed');
   await saveVersion(page, 'Change Inputs!B6 from 4 to 7');
-  await expect(page.getByRole('status').filter({ hasText: 'Saved version' })).toContainText('Change Inputs!B6 from 4 to 7');
+  await expect(page.getByRole('status').filter({ hasText: 'Saved version' })).toContainText(
+    'Change Inputs!B6 from 4 to 7',
+  );
   await expect(save).toBeDisabled();
 });
 
-test('regression: Ctrl/Cmd+S right after typing, or while still typing, saves that edit', async ({ page }) => {
+test('regression: Ctrl/Cmd+S right after typing, or while still typing, saves that edit', async ({
+  page,
+}) => {
   await openSample(page);
   // No waiting between Enter and the shortcut.
   await cell(page, 5, 1).click();
@@ -62,7 +66,9 @@ test('regression: Ctrl/Cmd+S right after typing, or while still typing, saves th
   await expect(cell(page, 6, 1)).toHaveText('12,000');
 });
 
-test('a scenario keeps its own numbers: create, edit, save, switch back and forth', async ({ page }) => {
+test('a scenario keeps its own numbers: create, edit, save, switch back and forth', async ({
+  page,
+}) => {
   await openSample(page);
   const menu = await openScenarios(page);
   await menu.getByLabel('New scenario from the current version').fill('More hiring');
@@ -99,7 +105,9 @@ test('unsaved changes come along to a new scenario', async ({ page }) => {
   await expect(page.getByTestId('save-status')).toContainText('Unsaved changes');
 });
 
-test('switching with unsaved changes asks first: discard, or save a version first', async ({ page }) => {
+test('switching with unsaved changes asks first: discard, or save a version first', async ({
+  page,
+}) => {
   await openSample(page);
   // A scenario that has moved on.
   const menu = await openScenarios(page);
@@ -123,7 +131,10 @@ test('switching with unsaved changes asks first: discard, or save a version firs
   // Unsaved edit on Lean, then switch: save a version first.
   await setEngineers(page, '2');
   await (await openScenarios(page)).getByRole('button', { name: 'Switch to main' }).click();
-  await page.getByRole('dialog', { name: 'You have unsaved changes' }).getByRole('button', { name: 'Save version first' }).click();
+  await page
+    .getByRole('dialog', { name: 'You have unsaved changes' })
+    .getByRole('button', { name: 'Save version first' })
+    .click();
   await saveVersion(page, 'Change Inputs!B6 from 3 to 2');
   await expect(page.getByTestId('scenario')).toContainText('main');
   await expect(cell(page, 5, 1)).toHaveText('4');
@@ -131,7 +142,9 @@ test('switching with unsaved changes asks first: discard, or save a version firs
   await expect(cell(page, 5, 1)).toHaveText('2');
 });
 
-test('deleting a scenario with unmerged work asks twice; discarding asks once', async ({ page }) => {
+test('deleting a scenario with unmerged work asks twice; discarding asks once', async ({
+  page,
+}) => {
   await openSample(page);
   const menu = await openScenarios(page);
   await menu.getByLabel('New scenario from the current version').fill('Scratch');
@@ -142,7 +155,10 @@ test('deleting a scenario with unmerged work asks twice; discarding asks once', 
   await (await openScenarios(page)).getByRole('button', { name: 'Switch to main' }).click();
 
   await (await openScenarios(page)).getByRole('button', { name: 'Delete Scratch' }).click();
-  await page.getByRole('dialog', { name: 'Delete this scenario?' }).getByRole('button', { name: 'Delete scenario' }).click();
+  await page
+    .getByRole('dialog', { name: 'Delete this scenario?' })
+    .getByRole('button', { name: 'Delete scenario' })
+    .click();
   const warning = page.getByRole('dialog', { name: 'This scenario has work nowhere else' });
   await expect(warning).toBeVisible();
   await warning.getByRole('button', { name: 'Delete anyway' }).click();
@@ -151,7 +167,10 @@ test('deleting a scenario with unmerged work asks twice; discarding asks once', 
 
   await setEngineers(page, '8');
   await page.getByRole('button', { name: 'Discard changes' }).click();
-  await page.getByRole('dialog', { name: 'Discard unsaved changes?' }).getByRole('button', { name: 'Discard changes' }).click();
+  await page
+    .getByRole('dialog', { name: 'Discard unsaved changes?' })
+    .getByRole('button', { name: 'Discard changes' })
+    .click();
   await expect(cell(page, 5, 1)).toHaveText('4');
   await expect(page.getByTestId('save-status')).toHaveText('All changes saved as a version');
 });

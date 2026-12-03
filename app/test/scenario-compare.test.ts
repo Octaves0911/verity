@@ -10,11 +10,19 @@ afterEach(() => tabs.splice(0).forEach((t) => t.close()));
 async function threeScenarios(): Promise<{ engine: AsyncEngine; inputs: string; plan: string }> {
   const t = openTab(freshDatabaseName());
   tabs.push(t);
-  const bytes = new Uint8Array(readFileSync(join(__dirname, '..', '..', 'samples', 'startup-runway.xlsx')));
-  const { state } = await t.engine.createWorkbook({ name: 'Runway', source: { fileName: 'startup-runway.xlsx', bytes } });
+  const bytes = new Uint8Array(
+    readFileSync(join(__dirname, '..', '..', 'samples', 'startup-runway.xlsx')),
+  );
+  const { state } = await t.engine.createWorkbook({
+    name: 'Runway',
+    source: { fileName: 'startup-runway.xlsx', bytes },
+  });
   const inputs = state.sheets.find((s) => s.name === 'Inputs')!.id;
   const plan = state.sheets.find((s) => s.name === 'Plan')!.id;
-  for (const [name, engineers] of [['Lean', '2'], ['Aggressive', '9']] as const) {
+  for (const [name, engineers] of [
+    ['Lean', '2'],
+    ['Aggressive', '9'],
+  ] as const) {
     await t.engine.createBranch(name);
     await t.engine.setCells(inputs, [{ row: 5, col: 1, input: engineers }]);
     await t.engine.commit({ message: `${name} hiring` });
@@ -40,10 +48,13 @@ describe('compare scenarios', () => {
   it('compares chosen cells, and includes unsaved changes on screen', async () => {
     const { engine, inputs, plan } = await threeScenarios();
     await engine.setCells(inputs, [{ row: 5, col: 1, input: '5' }]);
-    const result = await engine.compareScenarios(['main', 'Lean'], [
-      { sheetId: inputs, row: 5, col: 1 },
-      { sheetId: plan, row: 14, col: 5 },
-    ]);
+    const result = await engine.compareScenarios(
+      ['main', 'Lean'],
+      [
+        { sheetId: inputs, row: 5, col: 1 },
+        { sheetId: plan, row: 14, col: 5 },
+      ],
+    );
     expect(result.suggested).toBe(false);
     expect(result.scenarios).toEqual([
       { name: 'main', unsaved: true },
@@ -57,7 +68,11 @@ describe('compare scenarios', () => {
 
   it('asks for 2 to 4 scenarios that exist', async () => {
     const { engine } = await threeScenarios();
-    await expect(engine.compareScenarios(['main'])).rejects.toMatchObject({ code: 'INVALID_INPUT' });
-    await expect(engine.compareScenarios(['main', 'Nope'])).rejects.toMatchObject({ message: expect.stringContaining('Nope') });
+    await expect(engine.compareScenarios(['main'])).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+    await expect(engine.compareScenarios(['main', 'Nope'])).rejects.toMatchObject({
+      message: expect.stringContaining('Nope'),
+    });
   });
 });

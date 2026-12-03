@@ -13,7 +13,8 @@ async function setup(): Promise<{ engine: AsyncEngine; sheetId: string }> {
   return { engine: t.engine, sheetId: state.sheets[0]!.id };
 }
 
-const at = (view: SheetView, row: number, col: number) => view.cells.find((c) => c.row === row && c.col === col);
+const at = (view: SheetView, row: number, col: number) =>
+  view.cells.find((c) => c.row === row && c.col === col);
 
 describe('editing operations', () => {
   it('shows values with their number format', async () => {
@@ -102,19 +103,32 @@ describe('editing operations', () => {
       { row: 0, col: 1, input: '=A1*10' },
     ]);
     // Fill down: the top cell repeated over the two below it.
-    await engine.copyCells(sheetId, { row0: 0, row1: 0, col0: 1, col1: 1 }, { row0: 1, row1: 2, col0: 1, col1: 1 });
+    await engine.copyCells(
+      sheetId,
+      { row0: 0, row1: 0, col0: 1, col1: 1 },
+      { row0: 1, row1: 2, col0: 1, col1: 1 },
+    );
     let view = await engine.getSheet(sheetId);
     expect([1, 2].map((r) => at(view, r, 1)?.input)).toEqual(['=A2*10', '=A3*10']);
     expect(at(view, 2, 1)?.value).toBe(30);
 
     // A paste that does not fit a whole number of times is done once.
-    await engine.copyCells(sheetId, { row0: 0, row1: 1, col0: 0, col1: 1 }, { row0: 5, row1: 7, col0: 2, col1: 3 });
+    await engine.copyCells(
+      sheetId,
+      { row0: 0, row1: 1, col0: 0, col1: 1 },
+      { row0: 5, row1: 7, col0: 2, col1: 3 },
+    );
     view = await engine.getSheet(sheetId);
     expect(at(view, 5, 3)?.input).toBe('=C6*10');
     expect(at(view, 7, 2)).toBeUndefined();
 
     // Cut moves the cells and clears where they were.
-    await engine.copyCells(sheetId, { row0: 0, row1: 0, col0: 0, col1: 0 }, { row0: 9, row1: 9, col0: 0, col1: 0 }, { cut: true });
+    await engine.copyCells(
+      sheetId,
+      { row0: 0, row1: 0, col0: 0, col1: 0 },
+      { row0: 9, row1: 9, col0: 0, col1: 0 },
+      { cut: true },
+    );
     view = await engine.getSheet(sheetId);
     expect(at(view, 9, 0)?.value).toBe(1);
     expect(at(view, 0, 0)).toBeUndefined();
@@ -153,7 +167,9 @@ describe('editing operations', () => {
     state = await engine.addSheet('Sheet1');
     expect(state.sheets.map((s) => s.name)).toEqual(['Sheet1', 'Sheet 2', 'Sheet1 3']);
     const second = state.sheets[1]!.id;
-    await expect(engine.renameSheet(second, 'sheet1')).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await expect(engine.renameSheet(second, 'sheet1')).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
     state = await engine.renameSheet(second, 'Assumptions');
     expect(state.sheets[1]!.name).toBe('Assumptions');
     await engine.setCells(sheetId, [{ row: 0, col: 0, input: '=Assumptions!A1+1' }]);

@@ -51,7 +51,9 @@ function newRepo() {
 }
 
 function edit(repo: Repo, sheet: ReturnType<typeof newRepo>['sheet'], row: number, value: number) {
-  updateWorking(repo, (store, snap) => setCell(store, snap, sheet.id, sheet.rows[row]!, sheet.cols[0]!, { value }));
+  updateWorking(repo, (store, snap) =>
+    setCell(store, snap, sheet.id, sheet.rows[row]!, sheet.cols[0]!, { value }),
+  );
 }
 
 const record = (id = 'WB1') => ({ id, name: 'Runway', createdAt: clock, updatedAt: clock });
@@ -66,10 +68,9 @@ describe('PersistentWorkbook', () => {
 
     const reopened = await PersistentWorkbook.open(db, 'WB1', now);
     expect(reopened.repo.refs).toEqual(repo.refs);
-    expect(log(reopened.repo.store, headCommitHash(reopened.repo)).map((e) => e.commit.message)).toEqual([
-      'Second version',
-      'Initial version',
-    ]);
+    expect(
+      log(reopened.repo.store, headCommitHash(reopened.repo)).map((e) => e.commit.message),
+    ).toEqual(['Second version', 'Initial version']);
     expect(verifyIntegrity(reopened.repo).ok).toBe(true);
     expect((await listWorkbookRecords(db)).map((r) => r.name)).toEqual(['Runway']);
   });
@@ -99,7 +100,13 @@ describe('PersistentWorkbook', () => {
     await workbook.save();
 
     const reopened = await PersistentWorkbook.open(db, 'WB1', now);
-    const value = getCell(reopened.repo.store, getWorkingSnapshot(reopened.repo), sheet.id, sheet.rows[3]!, sheet.cols[0]!);
+    const value = getCell(
+      reopened.repo.store,
+      getWorkingSnapshot(reopened.repo),
+      sheet.id,
+      sheet.rows[3]!,
+      sheet.cols[0]!,
+    );
     expect(value).toEqual({ value: 42 });
   });
 
@@ -155,7 +162,11 @@ describe('PersistentWorkbook', () => {
     expect(reopened.repo.store.has(discarded)).toBe(true);
     expect(reopened.repo.refs.reflog.some((e) => e.from === discarded)).toBe(true);
 
-    const later = await PersistentWorkbook.open(db, 'WB1', () => clock + REFLOG_RETENTION_MS + 60_000);
+    const later = await PersistentWorkbook.open(
+      db,
+      'WB1',
+      () => clock + REFLOG_RETENTION_MS + 60_000,
+    );
     expect(later.repo.refs.reflog).toEqual([]);
   });
 
@@ -173,7 +184,15 @@ describe('PersistentWorkbook', () => {
     const after = await db.objects.count();
     expect(after).toBeLessThan(stored);
     expect(verifyIntegrity(reopened.repo).ok).toBe(true);
-    expect(getCell(reopened.repo.store, getWorkingSnapshot(reopened.repo), sheet.id, sheet.rows[6]!, sheet.cols[0]!)).toEqual({ value: 4 });
+    expect(
+      getCell(
+        reopened.repo.store,
+        getWorkingSnapshot(reopened.repo),
+        sheet.id,
+        sheet.rows[6]!,
+        sheet.cols[0]!,
+      ),
+    ).toEqual({ value: 4 });
     // Opening again finds nothing more to remove.
     await PersistentWorkbook.open(db, 'WB1', now);
     expect(await db.objects.count()).toBe(after);

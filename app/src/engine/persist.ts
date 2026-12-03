@@ -38,10 +38,39 @@ export interface RefsRecord {
   savedAt: number;
 }
 
+/** A comment on a change proposal, optionally pinned to a cell by its row and column IDs. */
+export interface ProposalComment {
+  id: string;
+  author: string;
+  at: number;
+  text: string;
+  anchor: { sheetId: string; rowId: string; colId: string } | null;
+  resolved: boolean;
+}
+
+/** A change proposal (pull request). Stored beside the history, never inside it. */
+export interface ProposalRecord {
+  id: string;
+  workbookId: string;
+  /** Shown as #1, #2, ... per workbook. */
+  number: number;
+  title: string;
+  description: string;
+  source: string;
+  target: string;
+  author: string;
+  createdAt: number;
+  updatedAt: number;
+  status: 'open' | 'merged' | 'closed';
+  mergedCommit: string | null;
+  comments: ProposalComment[];
+}
+
 export class VerityDatabase extends Dexie {
   workbooks!: Table<WorkbookRecord, string>;
   objects!: Table<ObjectRecord, [string, string]>;
   refs!: Table<RefsRecord, string>;
+  proposals!: Table<ProposalRecord, string>;
 
   constructor(name = 'verity', options?: DexieOptions) {
     super(name, options);
@@ -49,6 +78,13 @@ export class VerityDatabase extends Dexie {
       workbooks: 'id, updatedAt',
       objects: '[workbookId+hash], workbookId',
       refs: 'workbookId',
+    });
+    // Version 2 adds change proposals. Existing data is kept as it is.
+    this.version(2).stores({
+      workbooks: 'id, updatedAt',
+      objects: '[workbookId+hash], workbookId',
+      refs: 'workbookId',
+      proposals: 'id, workbookId',
     });
   }
 }
@@ -255,8 +291,9 @@ export async function listWorkbookRecords(db: VerityDatabase): Promise<WorkbookR
 }
 
 export async function deleteWorkbookRecord(db: VerityDatabase, id: string): Promise<void> {
-  await db.transaction('rw', db.workbooks, db.refs, db.objects, async () => {
+  await db.transaction('rw', db.workbooks, db.refs, db.objects, db.proposals, async () => {
     await db.objects.where('workbookId').equals(id).delete();
+    await db.proposals.where('workbookId').equals(id).delete();
     await db.refs.delete(id);
     await db.workbooks.delete(id);
   });

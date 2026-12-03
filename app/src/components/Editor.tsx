@@ -23,6 +23,7 @@ import type { GridDiffMark } from './Grid';
 import { HistoryPanel } from './HistoryPanel';
 import { MergeScreen } from './MergeScreen';
 import { RevertScreen } from './RevertScreen';
+import { ProposalsScreen } from './ProposalsScreen';
 import { ScenarioCompareScreen } from './ScenarioCompareScreen';
 import { ImportReportPanel } from './ImportReportPanel';
 import { SaveVersionDialog } from './SaveVersionDialog';
@@ -114,6 +115,13 @@ export function Editor({ workbookId }: { workbookId: string }) {
   const [reverting, setReverting] = useState<string | null>(null);
   /** Whether the "compare scenarios" screen is open. */
   const [comparingScenarios, setComparingScenarios] = useState(false);
+  const [proposalsOpen, setProposalsOpen] = useState(false);
+  /** The change proposal being merged, while the merge screen is open for it. */
+  const [mergingProposal, setMergingProposal] = useState<{
+    id: string;
+    number: number;
+    title: string;
+  } | null>(null);
   /** The side panel: version history or compare. Only one is open at a time. */
   const [panel, setPanel] = useState<'history' | 'compare' | null>(null);
   const [compareBase, setCompareBase] = useState<CompareBase>({ kind: 'saved' });
@@ -585,6 +593,35 @@ export function Editor({ workbookId }: { workbookId: string }) {
     return result !== null;
   };
 
+  /** Merging a proposal: go to its target scenario, then open the merge screen for it. */
+  const mergeProposal = async (p: {
+    id: string;
+    number: number;
+    title: string;
+    source: string;
+    target: string;
+  }) => {
+    setNotice(null);
+    if (state?.dirty) {
+      setNotice('Save or discard your unsaved changes before merging.');
+      return;
+    }
+    if (state?.head.kind !== 'branch' || state.head.name !== p.target) {
+      try {
+        const next = await engine.switchBranch(p.target);
+        setState(next);
+        afterSwitch(next);
+        await reload(next);
+      } catch (error) {
+        setNotice(describe(error));
+        return;
+      }
+    }
+    setProposalsOpen(false);
+    setMergingProposal({ id: p.id, number: p.number, title: p.title });
+    setMerging(p.source);
+  };
+
   /** Merging needs everything saved as a version first. */
   const startMerge = (name: string) => {
     setNotice(null);
@@ -722,6 +759,18 @@ export function Editor({ workbookId }: { workbookId: string }) {
           <button
             type="button"
             className="btn"
+            aria-pressed={proposalsOpen}
+            disabled={merging !== null || reverting !== null}
+            onClick={() => {
+              setComparingScenarios(false);
+              setProposalsOpen(!proposalsOpen);
+            }}
+          >
+            Proposals
+          </button>
+          <button
+            type="button"
+            className="btn"
             aria-pressed={comparingScenarios}
             disabled={merging !== null || reverting !== null}
             onClick={() => setComparingScenarios(!comparingScenarios)}
@@ -789,7 +838,7 @@ export function Editor({ workbookId }: { workbookId: string }) {
         />
       )}
 
-      {!merging && !reverting && !comparingScenarios && (
+      {!merging && !reverting && !comparingScenarios && !proposalsOpen && (
         <Toolbar
           canUndo={state.canUndo}
           canRedo={state.canRedo}
@@ -804,7 +853,7 @@ export function Editor({ workbookId }: { workbookId: string }) {
         />
       )}
 
-      {!merging && !reverting && !comparingScenarios && (
+      {!merging && !reverting && !comparingScenarios && !proposalsOpen && (
         <FormulaBar
           address={areaLabel(area)}
           input={activeCell?.input ?? ''}
@@ -828,6 +877,20 @@ export function Editor({ workbookId }: { workbookId: string }) {
         />
       )}
 
+      {proposalsOpen && !merging && !reverting && (
+        <ProposalsScreen
+          state={state}
+          onClose={() => {
+            setProposalsOpen(false);
+            grid.current?.focus();
+          }}
+          onGoTo={(target, row, col) => {
+            setProposalsOpen(false);
+            goToCell(target, row, col);
+          }}
+          onMerge={(p) => void mergeProposal(p)}
+        />
+      )}
       {comparingScenarios && !merging && !reverting && (
         <ScenarioCompareScreen
           state={state}
@@ -859,12 +922,15 @@ export function Editor({ workbookId }: { workbookId: string }) {
         <MergeScreen
           state={state}
           theirs={merging}
+          proposal={mergingProposal}
           onCancel={() => {
             setMerging(null);
+            setMergingProposal(null);
             grid.current?.focus();
           }}
           onMerged={(next, summary) => {
             setMerging(null);
+            setMergingProposal(null);
             setState(next);
             afterSwitch(next);
             void reload(next);
@@ -874,7 +940,7 @@ export function Editor({ workbookId }: { workbookId: string }) {
       )}
       <div
         className="flex min-h-0 flex-1"
-        hidden={merging !== null || reverting !== null || comparingScenarios}
+        hidden={merging !== null || reverting !== null || comparingScenarios || proposalsOpen}
       >
         <div className="min-w-0 flex-1">
           <Grid
@@ -927,7 +993,7 @@ export function Editor({ workbookId }: { workbookId: string }) {
         )}
       </div>
 
-      {!merging && !reverting && !comparingScenarios && (
+      {!merging && !reverting && !comparingScenarios && !proposalsOpen && (
         <SheetTabs
           sheets={state.sheets}
           activeId={sheetId}
