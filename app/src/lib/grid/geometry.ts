@@ -35,7 +35,10 @@ export function areaLabel(area: Area): string {
 export const areaContains = (area: Area, pos: Pos): boolean =>
   pos.row >= area.row0 && pos.row <= area.row1 && pos.col >= area.col0 && pos.col <= area.col1;
 
-export const areaSize = (area: Area) => ({ rows: area.row1 - area.row0 + 1, cols: area.col1 - area.col0 + 1 });
+export const areaSize = (area: Area) => ({
+  rows: area.row1 - area.row0 + 1,
+  cols: area.col1 - area.col0 + 1,
+});
 
 /** Parses "B4" or "b4" into a position, or null. */
 export function parseAddress(text: string): Pos | null {

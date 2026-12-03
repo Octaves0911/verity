@@ -106,6 +106,19 @@ export interface LogItem {
   timestamp: number;
 }
 
+export interface CommitDetail {
+  item: LogItem;
+  /** Scenarios whose latest version this is. */
+  tipOf: string[];
+  /** Scenarios that include this version in their history. */
+  containedIn: string[];
+  /** What this version changed compared with its first parent (for the first version: everything). */
+  changes: ChangeSummary;
+  isMerge: boolean;
+  /** The version currently open (the latest of the current scenario, or the one being viewed). */
+  isHead: boolean;
+}
+
 export type VersionRef =
   | { kind: 'working' }
   | { kind: 'commit'; hash: Hash }
@@ -191,6 +204,7 @@ export interface EngineApi {
   deleteBranch(name: string, options?: { force?: boolean }): WorkbookState;
   viewCommit(hash: Hash, options?: { discard?: boolean }): WorkbookState;
   log(limit?: number): LogItem[];
+  commitDetail(hash: Hash): CommitDetail;
 
   diff(from: VersionRef, to: VersionRef): WorkbookDiff;
   semanticDiff(from: VersionRef, to: VersionRef): SemanticDiff;
@@ -238,6 +252,7 @@ export const ENGINE_METHODS = [
   'deleteBranch',
   'viewCommit',
   'log',
+  'commitDetail',
   'diff',
   'semanticDiff',
   'planMerge',

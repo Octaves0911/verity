@@ -116,3 +116,45 @@ describe('scenarios', () => {
     expect(state.branches.map((b) => b.name)).toEqual(['main']);
   });
 });
+
+describe('version details', () => {
+  it('describes a version: what it changed, and which scenarios have it', async () => {
+    const { engine, sheetId } = await setup();
+    const first = (await engine.log()).at(-1)!;
+    await engine.setCells(sheetId, [{ row: 5, col: 1, input: '4' }]);
+    const { commit: four } = await engine.commit({ message: 'Set engineers', body: 'Q1 plan' });
+    await engine.createBranch('Lean');
+    await engine.setCells(sheetId, [{ row: 5, col: 1, input: '3' }]);
+    const { commit: three } = await engine.commit({ message: 'Fewer engineers' });
+
+    const detail = await engine.commitDetail(four);
+    expect(detail).toMatchObject({
+      item: { message: 'Set engineers', body: 'Q1 plan', author: { name: 'Aman' } },
+      tipOf: ['main'],
+      containedIn: ['Lean', 'main'],
+      isMerge: false,
+      isHead: false,
+    });
+    expect(detail.changes.suggestedMessage).toBe('Set Inputs!B6 to 4');
+    expect(await engine.commitDetail(three)).toMatchObject({ tipOf: ['Lean'], containedIn: ['Lean'], isHead: true });
+
+    const root = await engine.commitDetail(first.hash);
+    expect(root.item.parents).toEqual([]);
+    expect(root.changes.sheets).toEqual([expect.objectContaining({ status: 'added' })]);
+  });
+
+  it('opens an old version read-only and comes back', async () => {
+    const { engine, sheetId } = await setup();
+    const before = (await engine.getState()).headCommit;
+    await engine.setCells(sheetId, [{ row: 0, col: 0, input: 'new' }]);
+    await engine.commit({ message: 'new value' });
+    const viewing = await engine.viewCommit(before);
+    expect(viewing.head).toEqual({ kind: 'detached', commit: before });
+    expect((await engine.getSheet(sheetId)).cells).toEqual([]);
+    await expect(engine.setCells(sheetId, [{ row: 0, col: 0, input: 'x' }])).rejects.toMatchObject({ code: 'DETACHED_HEAD' });
+    expect((await engine.commitDetail(before)).isHead).toBe(true);
+    const back = await engine.switchBranch('main');
+    expect(back.head).toEqual({ kind: 'branch', name: 'main' });
+    expect((await engine.getSheet(sheetId)).cells.map((c) => c.input)).toEqual(['new']);
+  });
+});

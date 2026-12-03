@@ -1,30 +1,15 @@
 'use client';
 
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import type { ChangeSummary, SheetChangeSummary } from '@/engine/api';
+import type { ChangeSummary } from '@/engine/api';
 import { engine } from '@/engine/client';
+import { describeSheetChange, plural } from '@/lib/describe';
 
 export interface SaveVersionDialogProps {
   open: boolean;
   scenario: string;
   onSaved(result: { commit: string; message: string }): void;
   onCancel(): void;
-}
-
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
-
-function describeSheet(s: SheetChangeSummary): string {
-  if (s.status === 'added') return 'new sheet';
-  if (s.status === 'removed') return 'sheet deleted';
-  const parts: string[] = [];
-  if (s.renamedFrom) parts.push(`renamed from ${s.renamedFrom}`);
-  if (s.cellsChanged) parts.push(plural(s.cellsChanged, 'cell') + ' changed');
-  if (s.rowsInserted) parts.push(plural(s.rowsInserted, 'row') + ' inserted');
-  if (s.rowsDeleted) parts.push(plural(s.rowsDeleted, 'row') + ' deleted');
-  if (s.colsInserted) parts.push(plural(s.colsInserted, 'column') + ' inserted');
-  if (s.colsDeleted) parts.push(plural(s.colsDeleted, 'column') + ' deleted');
-  if (s.rowsMoved + s.colsMoved) parts.push('rows or columns moved');
-  return parts.join(', ') || 'formatting or notes changed';
 }
 
 /** "Save version (commit)": freezes the unsaved changes into a version with a message. */
@@ -118,7 +103,7 @@ export function SaveVersionDialog({ open, scenario, onSaved, onCancel }: SaveVer
             <ul className="space-y-1" data-testid="change-list">
               {summary?.sheets.map((s) => (
                 <li key={s.sheetId}>
-                  <strong>{s.name}</strong>: {describeSheet(s)}
+                  <strong>{s.name}</strong>: {describeSheetChange(s)}
                 </li>
               ))}
               {summary && summary.namedRangesChanged > 0 && <li>{plural(summary.namedRangesChanged, 'named range')} changed</li>}

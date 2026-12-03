@@ -28,6 +28,7 @@ import {
   headCommitHash,
   importFile,
   init,
+  isAncestor,
   insertCols as insertColsCore,
   insertRows as insertRowsCore,
   isDirty,
@@ -52,6 +53,7 @@ import {
   updateWorking,
   verifyIntegrity as verifyCore,
   viewCommit as viewCore,
+  writeWorkbook,
   type Author,
   type CellData,
   type CellEdit,
@@ -65,6 +67,7 @@ import {
 import type {
   AsyncEngine,
   CellEditInput,
+  CommitDetail,
   CellView,
   CellWindow,
   CreateWorkbookInput,
@@ -714,6 +717,35 @@ export class EngineService implements AsyncEngine {
         author: commit.author,
         timestamp: commit.timestamp,
       }));
+    });
+  }
+
+  commitDetail(hash: Hash) {
+    return this.run((): CommitDetail => {
+      const wb = this.open();
+      const store = wb.repo.store;
+      const commit = getCommit(store, hash);
+      const before = commit.parents[0] !== undefined ? getCommit(store, commit.parents[0]).snapshot : writeWorkbook(store, emptyWorkbook());
+      const layouts = this.layouts(commit.snapshot);
+      const changes = summarizeChanges(diffSnapshots(store, before, commit.snapshot), layouts, (cell, sheetId) =>
+        cellInputText(cell, createFormulaContext(layouts, sheetId)),
+      );
+      const branches = Object.entries(wb.repo.refs.branches);
+      return {
+        item: {
+          hash,
+          parents: commit.parents,
+          message: commit.message,
+          ...(commit.body ? { body: commit.body } : {}),
+          author: commit.author,
+          timestamp: commit.timestamp,
+        },
+        tipOf: branches.filter(([, tip]) => tip === hash).map(([name]) => name).sort(),
+        containedIn: branches.filter(([, tip]) => isAncestor(store, hash, tip)).map(([name]) => name).sort(),
+        changes,
+        isMerge: commit.parents.length > 1,
+        isHead: headCommitHash(wb.repo) === hash,
+      };
     });
   }
 

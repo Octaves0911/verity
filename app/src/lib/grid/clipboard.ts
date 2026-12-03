@@ -5,7 +5,11 @@
 
 export function toTsv(rows: string[][]): string {
   return rows
-    .map((row) => row.map((field) => (/[\t\r\n"]/.test(field) ? `"${field.replace(/"/g, '""')}"` : field)).join('\t'))
+    .map((row) =>
+      row
+        .map((field) => (/[\t\r\n"]/.test(field) ? `"${field.replace(/"/g, '""')}"` : field))
+        .join('\t'),
+    )
     .join('\n');
 }
 

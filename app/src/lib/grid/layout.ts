@@ -21,7 +21,12 @@ export interface Viewport {
 }
 
 /** Rows and columns to render for a scroll position (frozen ones are always rendered on top). */
-export function visibleArea(vp: Viewport, rowCount: number, colCount: number, frozen: Frozen): Area {
+export function visibleArea(
+  vp: Viewport,
+  rowCount: number,
+  colCount: number,
+  frozen: Frozen,
+): Area {
   const firstRow = Math.floor(vp.scrollTop / ROW_HEIGHT) + frozen.rows;
   const lastRow = Math.ceil((vp.scrollTop + vp.height - HEADER_HEIGHT) / ROW_HEIGHT);
   const firstCol = Math.floor(vp.scrollLeft / COL_WIDTH) + frozen.cols;
@@ -62,4 +67,5 @@ export function scrollToShow(
 }
 
 /** Rows visible at once, for Page Up / Page Down. */
-export const pageRows = (height: number) => Math.max(1, Math.floor((height - HEADER_HEIGHT) / ROW_HEIGHT) - 1);
+export const pageRows = (height: number) =>
+  Math.max(1, Math.floor((height - HEADER_HEIGHT) / ROW_HEIGHT) - 1);

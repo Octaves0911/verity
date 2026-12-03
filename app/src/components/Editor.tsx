@@ -12,6 +12,7 @@ import { authorName } from '@/lib/settings';
 import { Dialog } from './Dialog';
 import { FormulaBar } from './FormulaBar';
 import { Grid, type GridCommand, type GridEditing, type GridHandle } from './Grid';
+import { HistoryPanel } from './HistoryPanel';
 import { ImportReportPanel } from './ImportReportPanel';
 import { SaveVersionDialog } from './SaveVersionDialog';
 import { ScenarioMenu } from './ScenarioMenu';
@@ -36,7 +37,13 @@ function readFrozen(workbookId: string, sheetId: string): Frozen {
 }
 
 /** Areas on screen (margin 0), or to load (with a margin): the visible band plus frozen rows and columns. */
-function areasToLoad(view: Area, frozen: Frozen, rowCount: number, colCount: number, margin = { rows: 30, cols: 8 }): Area[] {
+function areasToLoad(
+  view: Area,
+  frozen: Frozen,
+  rowCount: number,
+  colCount: number,
+  margin = { rows: 30, cols: 8 },
+): Area[] {
   const band: Area = {
     row0: Math.max(0, view.row0 - margin.rows),
     row1: Math.min(rowCount - 1, view.row1 + margin.rows),
@@ -47,13 +54,21 @@ function areasToLoad(view: Area, frozen: Frozen, rowCount: number, colCount: num
   if (frozen.rows > 0) areas.push({ ...band, row0: 0, row1: Math.min(frozen.rows, rowCount) - 1 });
   if (frozen.cols > 0) areas.push({ ...band, col0: 0, col1: Math.min(frozen.cols, colCount) - 1 });
   if (frozen.rows > 0 && frozen.cols > 0) {
-    areas.push({ row0: 0, row1: Math.min(frozen.rows, rowCount) - 1, col0: 0, col1: Math.min(frozen.cols, colCount) - 1 });
+    areas.push({
+      row0: 0,
+      row1: Math.min(frozen.rows, rowCount) - 1,
+      col0: 0,
+      col1: Math.min(frozen.cols, colCount) - 1,
+    });
   }
   return areas.filter((a) => a.row1 >= a.row0 && a.col1 >= a.col0);
 }
 
 const covers = (outer: Area, inner: Area) =>
-  inner.row0 >= outer.row0 && inner.row1 <= outer.row1 && inner.col0 >= outer.col0 && inner.col1 <= outer.col1;
+  inner.row0 >= outer.row0 &&
+  inner.row1 <= outer.row1 &&
+  inner.col0 >= outer.col0 &&
+  inner.col1 <= outer.col1;
 
 function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -74,8 +89,16 @@ export function Editor({ workbookId }: { workbookId: string }) {
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [saving, setSaving] = useState<{ then?: () => void } | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
-  const [switchPrompt, setSwitchPrompt] = useState<string | null>(null);
-  const [deleteScenario, setDeleteScenario] = useState<{ name: string; unmerged: boolean } | null>(null);
+  /** A switch or "open version" waiting on the unsaved-changes question. */
+  const [switchPrompt, setSwitchPrompt] = useState<
+    { kind: 'switch'; name: string } | { kind: 'view'; hash: string } | null
+  >(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  /** The scenario to go back to after looking at an old version. */
+  const [returnTo, setReturnTo] = useState<string | null>(null);
+  const [deleteScenario, setDeleteScenario] = useState<{ name: string; unmerged: boolean } | null>(
+    null,
+  );
 
   const viewArea = useRef<Area>({ row0: 0, row1: 40, col0: 0, col1: 12 });
   const loaded = useRef<Area[]>([]);
@@ -84,21 +107,22 @@ export function Editor({ workbookId }: { workbookId: string }) {
 
   const sheet = state?.sheets.find((s) => s.id === sheetId) ?? null;
   const readOnly = state?.head.kind === 'detached';
+  const defaultBranch = state?.branches.find((b) => b.isDefault)?.name ?? 'main';
+  const backTarget =
+    returnTo && state?.branches.some((b) => b.name === returnTo) ? returnTo : defaultBranch;
 
   /* Loading cells -------------------------------------------------------- */
 
-  const loadCells = useCallback(
-    async (id: string, areas: Area[]) => {
-      const seq = ++loadSeq.current;
-      const views = await Promise.all(areas.map((a) => engine.getSheet(id, a)));
-      if (seq !== loadSeq.current) return; // a newer load is on its way
-      const next = new Map<string, CellView>();
-      for (const view of views) for (const cell of view.cells) next.set(keyOf(cell.row, cell.col), cell);
-      loaded.current = areas;
-      setCells(next);
-    },
-    [],
-  );
+  const loadCells = useCallback(async (id: string, areas: Area[]) => {
+    const seq = ++loadSeq.current;
+    const views = await Promise.all(areas.map((a) => engine.getSheet(id, a)));
+    if (seq !== loadSeq.current) return; // a newer load is on its way
+    const next = new Map<string, CellView>();
+    for (const view of views)
+      for (const cell of view.cells) next.set(keyOf(cell.row, cell.col), cell);
+    loaded.current = areas;
+    setCells(next);
+  }, []);
 
   const reload = useCallback(
     async (next?: WorkbookState) => {
@@ -107,7 +131,10 @@ export function Editor({ workbookId }: { workbookId: string }) {
       if (!st || !id) return;
       const summary = st.sheets.find((s) => s.id === id);
       if (!summary) return;
-      await loadCells(id, areasToLoad(viewArea.current, frozen, summary.rowCount, summary.colCount));
+      await loadCells(
+        id,
+        areasToLoad(viewArea.current, frozen, summary.rowCount, summary.colCount),
+      );
     },
     [frozen, loadCells, sheetId, state],
   );
@@ -116,9 +143,13 @@ export function Editor({ workbookId }: { workbookId: string }) {
     (area: Area) => {
       viewArea.current = area;
       if (!sheet || !sheetId) return;
-      const onScreen = areasToLoad(area, frozen, sheet.rowCount, sheet.colCount, { rows: 0, cols: 0 });
+      const onScreen = areasToLoad(area, frozen, sheet.rowCount, sheet.colCount, {
+        rows: 0,
+        cols: 0,
+      });
       const alreadyLoaded = onScreen.every((part) => loaded.current.some((l) => covers(l, part)));
-      if (!alreadyLoaded) void loadCells(sheetId, areasToLoad(area, frozen, sheet.rowCount, sheet.colCount));
+      if (!alreadyLoaded)
+        void loadCells(sheetId, areasToLoad(area, frozen, sheet.rowCount, sheet.colCount));
     },
     [frozen, loadCells, sheet, sheetId],
   );
@@ -158,7 +189,11 @@ export function Editor({ workbookId }: { workbookId: string }) {
   }, [sheetId, workbookId]);
 
   useEffect(() => {
-    if (sheet && sheetId) void loadCells(sheetId, areasToLoad(viewArea.current, frozen, sheet.rowCount, sheet.colCount));
+    if (sheet && sheetId)
+      void loadCells(
+        sheetId,
+        areasToLoad(viewArea.current, frozen, sheet.rowCount, sheet.colCount),
+      );
     // Reload when the sheet size or freezing changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sheetId, sheet?.rowCount, sheet?.colCount, frozen, loadCells]);
@@ -187,7 +222,10 @@ export function Editor({ workbookId }: { workbookId: string }) {
   /* Running engine calls -------------------------------------------------- */
 
   const apply = useCallback(
-    async (work: () => Promise<WorkbookState | EditResult>, after?: (state: WorkbookState) => void) => {
+    async (
+      work: () => Promise<WorkbookState | EditResult>,
+      after?: (state: WorkbookState) => void,
+    ) => {
       setNotice(null);
       try {
         const result = await work();
@@ -211,8 +249,15 @@ export function Editor({ workbookId }: { workbookId: string }) {
   const clampSelection = (next: WorkbookState) => {
     const s = next.sheets.find((x) => x.id === sheetId);
     if (!s) return;
-    const clamp = (p: Pos): Pos => ({ row: Math.min(p.row, s.rowCount - 1), col: Math.min(p.col, s.colCount - 1) });
-    setSelection((sel) => ({ active: clamp(sel.active), anchor: clamp(sel.anchor), head: clamp(sel.head) }));
+    const clamp = (p: Pos): Pos => ({
+      row: Math.min(p.row, s.rowCount - 1),
+      col: Math.min(p.col, s.colCount - 1),
+    });
+    setSelection((sel) => ({
+      active: clamp(sel.active),
+      anchor: clamp(sel.anchor),
+      head: clamp(sel.head),
+    }));
   };
 
   /* Editing -------------------------------------------------------------- */
@@ -223,26 +268,60 @@ export function Editor({ workbookId }: { workbookId: string }) {
     setEditing({ pos: selection.active, text: text ?? activeCell?.input ?? '', source });
   };
 
-  const commitEdit = async (move: { key: string; shift: boolean } | null) => {
-    if (!editing || !sheetId) return;
+  // Edits are sent one after another, in the order they were made. The same edit is never sent
+  // twice (Enter is followed by a blur of the cell editor, which also asks to commit).
+  const commitQueue = useRef<Promise<void>>(Promise.resolve());
+  const lastQueued = useRef<GridEditing | null>(null);
+  const commitEdit = (move: { key: string; shift: boolean } | null): Promise<void> => {
     const current = editing;
-    const before = selection;
-    setEditing(null);
-    // Move right away, so the next keys someone types land in the next cell, not this one.
-    if (move) {
+    if (!current || !sheetId || lastQueued.current === current) return commitQueue.current;
+    lastQueued.current = current;
+    const id = sheetId;
+    commitQueue.current = commitQueue.current
+      .then(() => commitEditNow(current, id, move))
+      .catch(() => undefined);
+    return commitQueue.current;
+  };
+
+  const commitEditNow = async (
+    current: GridEditing,
+    sheetId: string,
+    move: { key: string; shift: boolean } | null,
+  ) => {
+    const moveOn = () => {
+      if (!move) return;
       const next = navigate(selection, { key: move.key, shift: move.shift }, bounds, 20);
       if (next) setSelection(next);
-    }
-    grid.current?.focus();
-    const result = await apply(() => engine.setCells(sheetId, [{ row: current.pos.row, col: current.pos.col, input: current.text }]));
-    const rejected = result && 'rejected' in result ? result.rejected[0] : undefined;
-    if (rejected) {
-      // Go back and keep what was typed, so it can be fixed.
-      setSelection(before);
-      setFormulaError(`${addressOf(current.pos)}: ${rejected.message}`);
-      setEditing(current);
+    };
+    const send = () =>
+      apply(() =>
+        engine.setCells(sheetId, [
+          { row: current.pos.row, col: current.pos.col, input: current.text },
+        ]),
+      );
+
+    if (!current.text.trimStart().startsWith('=')) {
+      // Plain values cannot be rejected: move right away, so the next keys land in the next cell.
+      setEditing(null);
+      moveOn();
+      grid.current?.focus();
+      await send();
+      setFormulaError(null);
       return;
     }
+
+    // A formula may have a mistake. Keep the editor open until the engine answers, so a rejected
+    // formula stays where it was typed and nothing typed meanwhile goes to another cell.
+    const result = await send();
+    const rejected = result && 'rejected' in result ? result.rejected[0] : undefined;
+    if (rejected) {
+      setFormulaError(`${addressOf(current.pos)}: ${rejected.message}`);
+      setEditing({ ...current, source: 'cell' });
+      return;
+    }
+    setEditing(null);
+    moveOn();
+    grid.current?.focus();
     setFormulaError(null);
   };
 
@@ -287,10 +366,26 @@ export function Editor({ workbookId }: { workbookId: string }) {
         const single = down ? area.row0 === area.row1 : area.col0 === area.col1;
         // With one row (or column) selected, copy from the one before it, as spreadsheets do.
         const source = down
-          ? { ...area, row0: single ? area.row0 - 1 : area.row0, row1: single ? area.row0 - 1 : area.row0 }
-          : { ...area, col0: single ? area.col0 - 1 : area.col0, col1: single ? area.col0 - 1 : area.col0 };
-        const target = down ? { ...area, row0: single ? area.row0 : area.row0 + 1 } : { ...area, col0: single ? area.col0 : area.col0 + 1 };
-        if (source.row0 < 0 || source.col0 < 0 || target.row0 > target.row1 || target.col0 > target.col1) return;
+          ? {
+              ...area,
+              row0: single ? area.row0 - 1 : area.row0,
+              row1: single ? area.row0 - 1 : area.row0,
+            }
+          : {
+              ...area,
+              col0: single ? area.col0 - 1 : area.col0,
+              col1: single ? area.col0 - 1 : area.col0,
+            };
+        const target = down
+          ? { ...area, row0: single ? area.row0 : area.row0 + 1 }
+          : { ...area, col0: single ? area.col0 : area.col0 + 1 };
+        if (
+          source.row0 < 0 ||
+          source.col0 < 0 ||
+          target.row0 > target.row1 ||
+          target.col0 > target.col1
+        )
+          return;
         void apply(() => engine.copyCells(sheetId, source, target));
         return;
       }
@@ -300,7 +395,11 @@ export function Editor({ workbookId }: { workbookId: string }) {
         command.event.clipboardData.setData('text/plain', text);
         command.event.preventDefault();
         clip.current = { text, sheetId, area, cut: command.type === 'cut' };
-        setNotice(command.type === 'cut' ? `Cut ${areaLabel(area)}. Paste to move it.` : `Copied ${areaLabel(area)}.`);
+        setNotice(
+          command.type === 'cut'
+            ? `Cut ${areaLabel(area)}. Paste to move it.`
+            : `Copied ${areaLabel(area)}.`,
+        );
         return;
       }
       case 'paste': {
@@ -314,7 +413,12 @@ export function Editor({ workbookId }: { workbookId: string }) {
           const fits = selected.rows % size.rows === 0 && selected.cols % size.cols === 0;
           const target = fits
             ? area
-            : { row0: selection.active.row, row1: selection.active.row + size.rows - 1, col0: selection.active.col, col1: selection.active.col + size.cols - 1 };
+            : {
+                row0: selection.active.row,
+                row1: selection.active.row + size.rows - 1,
+                col0: selection.active.col,
+                col1: selection.active.col + size.cols - 1,
+              };
           void apply(() => engine.copyCells(sheetId, internal.area, target, { cut: internal.cut }));
           if (internal.cut) clip.current = null;
           return;
@@ -322,10 +426,15 @@ export function Editor({ workbookId }: { workbookId: string }) {
         // Text from another app: paste it as if it were typed.
         const rows = parseTsv(text);
         const edits = rows.flatMap((row, dr) =>
-          row.map((input, dc) => ({ row: selection.active.row + dr, col: selection.active.col + dc, input })),
+          row.map((input, dc) => ({
+            row: selection.active.row + dr,
+            col: selection.active.col + dc,
+            input,
+          })),
         );
         const inside = edits.filter((e) => e.row < bounds.rows && e.col < bounds.cols);
-        if (inside.length < edits.length) setNotice('Some pasted cells were outside the sheet and were left out.');
+        if (inside.length < edits.length)
+          setNotice('Some pasted cells were outside the sheet and were left out.');
         void apply(() => engine.setCells(sheetId, inside));
         return;
       }
@@ -374,12 +483,39 @@ export function Editor({ workbookId }: { workbookId: string }) {
       setState(next);
       afterSwitch(next);
       await reload(next);
+      setReturnTo(null);
       setNotice(`Switched to the scenario ${name}.`);
     } catch (error) {
-      if ((error as { code?: string }).code === 'DIRTY_WORKING_TREE') setSwitchPrompt(name);
+      if ((error as { code?: string }).code === 'DIRTY_WORKING_TREE')
+        setSwitchPrompt({ kind: 'switch', name });
       else setNotice(describe(error));
     }
   };
+
+  const viewVersion = async (hash: string, options: { discard?: boolean } = {}) => {
+    setNotice(null);
+    const from = state?.head.kind === 'branch' ? state.head.name : returnTo;
+    try {
+      const next = await engine.viewCommit(hash, options);
+      setState(next);
+      afterSwitch(next);
+      await reload(next);
+      setReturnTo(from);
+      setNotice(`Showing version ${hash.slice(0, 8)}. It is read-only.`);
+    } catch (error) {
+      if ((error as { code?: string }).code === 'DIRTY_WORKING_TREE')
+        setSwitchPrompt({ kind: 'view', hash });
+      else setNotice(describe(error));
+    }
+  };
+
+  const runPending = (
+    pending: NonNullable<typeof switchPrompt>,
+    options: { discard?: boolean } = {},
+  ) =>
+    pending.kind === 'switch'
+      ? void switchTo(pending.name, options)
+      : void viewVersion(pending.hash, options);
 
   const createScenario = async (name: string): Promise<boolean> => {
     const result = await apply(() => engine.createBranch(name), afterSwitch);
@@ -398,7 +534,8 @@ export function Editor({ workbookId }: { workbookId: string }) {
       setDeleteScenario(null);
       setNotice(`Deleted the scenario ${name}.`);
     } catch (error) {
-      if ((error as { code?: string }).code === 'UNMERGED_BRANCH') setDeleteScenario({ name, unmerged: true });
+      if ((error as { code?: string }).code === 'UNMERGED_BRANCH')
+        setDeleteScenario({ name, unmerged: true });
       else {
         setDeleteScenario(null);
         setNotice(describe(error));
@@ -450,7 +587,10 @@ export function Editor({ workbookId }: { workbookId: string }) {
 
   return (
     <div className="flex h-screen flex-col">
-      <header className="flex flex-wrap items-center gap-3 border-b px-3 py-2" style={{ borderColor: 'var(--line)' }}>
+      <header
+        className="flex flex-wrap items-center gap-3 border-b px-3 py-2"
+        style={{ borderColor: 'var(--line)' }}
+      >
         <Link href="/" className="btn" aria-label="Back to workbooks">
           ← Workbooks
         </Link>
@@ -463,7 +603,21 @@ export function Editor({ workbookId }: { workbookId: string }) {
           onDelete={(name) => setDeleteScenario({ name, unmerged: false })}
         />
         <div className="ml-auto flex items-center gap-2">
-          <button type="button" className="btn" disabled={!state.dirty || readOnly} onClick={() => setConfirmDiscard(true)}>
+          <button
+            type="button"
+            className="btn"
+            aria-expanded={historyOpen}
+            aria-controls="history-panel"
+            onClick={() => setHistoryOpen(!historyOpen)}
+          >
+            History
+          </button>
+          <button
+            type="button"
+            className="btn"
+            disabled={!state.dirty || readOnly}
+            onClick={() => setConfirmDiscard(true)}
+          >
             Discard changes
           </button>
           <button
@@ -484,9 +638,9 @@ export function Editor({ workbookId }: { workbookId: string }) {
           className="flex items-center gap-3 border-b px-3 py-2 text-sm"
           style={{ borderColor: 'var(--line)', background: 'var(--accent-soft)' }}
         >
-          You are looking at an old version. It is read-only.
-          <button type="button" className="btn" onClick={() => void switchTo(state.branches.find((b) => b.isDefault)?.name ?? 'main')}>
-            Back to {state.branches.find((b) => b.isDefault)?.name ?? 'main'}
+          You are looking at an old version ({state.headCommit.slice(0, 8)}). It is read-only.
+          <button type="button" className="btn" onClick={() => void switchTo(backTarget)}>
+            Back to {backTarget}
           </button>
         </div>
       )}
@@ -521,38 +675,53 @@ export function Editor({ workbookId }: { workbookId: string }) {
         readOnly={readOnly}
         error={formulaError}
         onGoTo={(pos) => {
-          const clamped = { row: Math.min(pos.row, bounds.rows - 1), col: Math.min(pos.col, bounds.cols - 1) };
+          const clamped = {
+            row: Math.min(pos.row, bounds.rows - 1),
+            col: Math.min(pos.col, bounds.cols - 1),
+          };
           setSelection(selectionAt(clamped));
           grid.current?.focus();
         }}
         onStartEdit={(text) => startEdit(text, 'bar')}
-        onEditTextChange={(text) => setEditing((e) => (e ? { ...e, text } : { pos: selection.active, text, source: 'bar' }))}
+        onEditTextChange={(text) =>
+          setEditing((e) => (e ? { ...e, text } : { pos: selection.active, text, source: 'bar' }))
+        }
         onCommit={() => void commitEdit({ key: 'Enter', shift: false })}
         onCancel={cancelEdit}
       />
 
-      <div className="min-h-0 flex-1">
-        <Grid
-          ref={grid}
-          label={`Sheet ${sheet.name}`}
-          rowCount={sheet.rowCount}
-          colCount={sheet.colCount}
-          cells={cells}
-          selection={selection}
-          editing={editing}
-          frozen={frozen}
-          readOnly={readOnly}
-          onSelectionChange={(next) => {
-            setSelection(next);
-            setFormulaError(null);
-          }}
-          onStartEdit={(text) => startEdit(text)}
-          onEditTextChange={(text) => setEditing((e) => (e ? { ...e, text } : e))}
-          onCommitEdit={(move) => void commitEdit(move)}
-          onCancelEdit={cancelEdit}
-          onCommand={onCommand}
-          onViewportChange={onViewportChange}
-        />
+      <div className="flex min-h-0 flex-1">
+        <div className="min-w-0 flex-1">
+          <Grid
+            ref={grid}
+            label={`Sheet ${sheet.name}`}
+            rowCount={sheet.rowCount}
+            colCount={sheet.colCount}
+            cells={cells}
+            selection={selection}
+            editing={editing}
+            frozen={frozen}
+            readOnly={readOnly}
+            onSelectionChange={(next) => {
+              setSelection(next);
+              setFormulaError(null);
+            }}
+            onStartEdit={(text) => startEdit(text)}
+            onEditTextChange={(text) => setEditing((e) => (e ? { ...e, text } : e))}
+            onCommitEdit={(move) => void commitEdit(move)}
+            onCancelEdit={cancelEdit}
+            onCommand={onCommand}
+            onViewportChange={onViewportChange}
+          />
+        </div>
+        {historyOpen && (
+          <HistoryPanel
+            state={state}
+            onOpenVersion={(hash) => void viewVersion(hash)}
+            onBack={() => void switchTo(backTarget)}
+            onClose={() => setHistoryOpen(false)}
+          />
+        )}
       </div>
 
       <SheetTabs
@@ -560,7 +729,12 @@ export function Editor({ workbookId }: { workbookId: string }) {
         activeId={sheetId}
         readOnly={readOnly}
         onSelect={setSheetId}
-        onAdd={() => void apply(() => engine.addSheet(), (next) => setSheetId(next.sheets[next.sheets.length - 1]!.id))}
+        onAdd={() =>
+          void apply(
+            () => engine.addSheet(),
+            (next) => setSheetId(next.sheets[next.sheets.length - 1]!.id),
+          )
+        }
         onRename={(id, name) => void apply(() => engine.renameSheet(id, name))}
         onDelete={(id) => setConfirmDelete(id)}
       />
@@ -613,10 +787,13 @@ export function Editor({ workbookId }: { workbookId: string }) {
         onCancel={() => setConfirmDiscard(false)}
         onConfirm={() => {
           setConfirmDiscard(false);
-          void apply(() => engine.discardChanges(), afterSwitch).then((r) => r && setNotice('Unsaved changes were discarded.'));
+          void apply(() => engine.discardChanges(), afterSwitch).then(
+            (r) => r && setNotice('Unsaved changes were discarded.'),
+          );
         }}
       >
-        Everything since the last saved version goes back to how it was. Discarded work can still be recovered for 30 days.
+        Everything since the last saved version goes back to how it was. Discarded work can still be
+        recovered for 30 days.
       </Dialog>
 
       <Dialog
@@ -624,28 +801,37 @@ export function Editor({ workbookId }: { workbookId: string }) {
         title="You have unsaved changes"
         confirmLabel="Save version first"
         secondary={{
-          label: 'Discard and switch',
+          label: switchPrompt?.kind === 'view' ? 'Discard and open' : 'Discard and switch',
           danger: true,
           onClick: () => {
-            const target = switchPrompt;
+            const pending = switchPrompt;
             setSwitchPrompt(null);
-            if (target) void switchTo(target, { discard: true });
+            if (pending) runPending(pending, { discard: true });
           },
         }}
         onCancel={() => setSwitchPrompt(null)}
         onConfirm={() => {
-          const target = switchPrompt;
+          const pending = switchPrompt;
           setSwitchPrompt(null);
-          if (target) setSaving({ then: () => void switchTo(target) });
+          if (pending) setSaving({ then: () => runPending(pending) });
         }}
       >
-        Switching to the scenario <strong>{switchPrompt}</strong> replaces what is on screen. Save your changes as a version first, or
-        discard them.
+        {switchPrompt?.kind === 'view' ? (
+          <>Opening an old version replaces what is on screen.</>
+        ) : (
+          <>
+            Switching to the scenario <strong>{switchPrompt?.name}</strong> replaces what is on
+            screen.
+          </>
+        )}{' '}
+        Save your changes as a version first, or discard them.
       </Dialog>
 
       <Dialog
         open={deleteScenario !== null}
-        title={deleteScenario?.unmerged ? 'This scenario has work nowhere else' : 'Delete this scenario?'}
+        title={
+          deleteScenario?.unmerged ? 'This scenario has work nowhere else' : 'Delete this scenario?'
+        }
         confirmLabel={deleteScenario?.unmerged ? 'Delete anyway' : 'Delete scenario'}
         danger
         onCancel={() => setDeleteScenario(null)}
@@ -655,12 +841,13 @@ export function Editor({ workbookId }: { workbookId: string }) {
       >
         {deleteScenario?.unmerged ? (
           <>
-            <strong>{deleteScenario.name}</strong> has saved versions that are not in any other scenario. Deleting it hides them; they
-            can be recovered for 30 days.
+            <strong>{deleteScenario.name}</strong> has saved versions that are not in any other
+            scenario. Deleting it hides them; they can be recovered for 30 days.
           </>
         ) : (
           <>
-            The scenario <strong>{deleteScenario?.name}</strong> will be removed. Its versions stay wherever they were merged.
+            The scenario <strong>{deleteScenario?.name}</strong> will be removed. Its versions stay
+            wherever they were merged.
           </>
         )}
       </Dialog>
@@ -681,8 +868,8 @@ export function Editor({ workbookId }: { workbookId: string }) {
           );
         }}
       >
-        The sheet &ldquo;{state.sheets.find((s) => s.id === confirmDelete)?.name}&rdquo; and everything on it will be removed. You can
-        bring it back with Undo.
+        The sheet &ldquo;{state.sheets.find((s) => s.id === confirmDelete)?.name}&rdquo; and
+        everything on it will be removed. You can bring it back with Undo.
       </Dialog>
     </div>
   );

@@ -286,9 +286,8 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, ref) 
   const onEditorKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'Enter' || event.key === 'Tab') {
       event.preventDefault();
-      finishing.current = true;
+      // The editor decides where focus goes: a rejected formula keeps the cell editor open.
       onCommitEdit({ key: event.key, shift: event.shiftKey });
-      scroller.current?.focus({ preventScroll: true });
     } else if (event.key === 'Escape') {
       event.preventDefault();
       finishing.current = true;

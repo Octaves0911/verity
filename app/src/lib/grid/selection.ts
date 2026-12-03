@@ -43,7 +43,12 @@ export interface NavKey {
  * Arrows move one cell (Ctrl/Cmd: to the sheet edge); Shift extends the range. Tab and Enter
  * move right and down (with Shift: left and up) inside a multi-cell range without losing it.
  */
-export function navigate(sel: Selection, nav: NavKey, bounds: Bounds, pageRows: number): Selection | null {
+export function navigate(
+  sel: Selection,
+  nav: NavKey,
+  bounds: Bounds,
+  pageRows: number,
+): Selection | null {
   const { key, shift = false, mod = false } = nav;
   const from = shift ? sel.head : sel.active;
   let to: Pos | null = null;
@@ -65,7 +70,9 @@ export function navigate(sel: Selection, nav: NavKey, bounds: Bounds, pageRows: 
       to = mod ? { row: 0, col: 0 } : { row: from.row, col: 0 };
       break;
     case 'End':
-      to = mod ? { row: bounds.rows - 1, col: bounds.cols - 1 } : { row: from.row, col: bounds.cols - 1 };
+      to = mod
+        ? { row: bounds.rows - 1, col: bounds.cols - 1 }
+        : { row: from.row, col: bounds.cols - 1 };
       break;
     case 'PageUp':
       to = { row: from.row - pageRows, col: from.col };
@@ -86,7 +93,12 @@ export function navigate(sel: Selection, nav: NavKey, bounds: Bounds, pageRows: 
 }
 
 /** Tab / Enter: move the active cell, wrapping inside a selected range, or plainly outside one. */
-function stepWithin(sel: Selection, direction: 'across' | 'down', backwards: boolean, bounds: Bounds): Selection {
+function stepWithin(
+  sel: Selection,
+  direction: 'across' | 'down',
+  backwards: boolean,
+  bounds: Bounds,
+): Selection {
   const area = selectedArea(sel);
   const single = area.row0 === area.row1 && area.col0 === area.col1;
   const step = backwards ? -1 : 1;
