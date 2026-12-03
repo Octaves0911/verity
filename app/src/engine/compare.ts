@@ -162,7 +162,8 @@ export function buildCompare(store: ObjectStore, before: Hash, after: Hash): Com
   };
   const formatBefore = formatIn(before);
   const formatAfter = formatIn(after);
-  const showCalc = (v: CalcValue, format: string | undefined) => (isCalcError(v) ? v.error : formatValue(v, format));
+  const showCalc = (v: CalcValue, format: string | undefined) =>
+    isCalcError(v) ? v.error : formatValue(v, format);
 
   // Key results: calculated cells that no other formula uses.
   const graph = a.semantic.changes.some((c) => !c.edited)

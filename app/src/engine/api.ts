@@ -22,6 +22,22 @@ export type {
   MergePreview,
 } from './merge-view';
 import type { MergeChoices, MergePreview } from './merge-view';
+export type { RevertPreview } from './revert-view';
+import type { RevertPreview } from './revert-view';
+
+/** Work that can be brought back (kept for 30 days). */
+export interface Recoverable {
+  /** Deleted scenarios, newest first. */
+  scenarios: Array<{
+    name: string;
+    tip: Hash;
+    deletedAt: number;
+    lastMessage: string;
+    nameTaken: boolean;
+  }>;
+  /** Unsaved changes that were discarded, newest first. */
+  discarded: Array<{ id: Hash; discardedAt: number; summary: string }>;
+}
 import type { ChangeSummary } from './summary';
 
 /** The report shown after importing a file (see core's ImportReport). */
@@ -300,6 +316,18 @@ export interface EngineApi {
     branch: string,
     options: { choices?: MergeChoices; message?: string },
   ): { outcome: MergeView; state: WorkbookState };
+  /** The undo screen's view of undoing a version, with the decisions so far. */
+  previewRevert(commit: Hash, choices?: MergeChoices): RevertPreview;
+  /** Undoes a version as a new version, with the undo screen's decisions. */
+  completeRevert(
+    commit: Hash,
+    options: { choices?: MergeChoices; message?: string },
+  ): { outcome: RevertView; state: WorkbookState };
+  recoverable(): Recoverable;
+  /** Brings back a deleted scenario, under its old name or `as`. */
+  restoreScenario(name: string, as?: string): WorkbookState;
+  /** Brings discarded changes back into the working tree, on top of what is there now. */
+  recoverDiscarded(id: Hash): WorkbookState;
   planRevert(commit: Hash, options?: { resolutions?: Resolutions }): RevertPlanView;
   revert(
     commit: Hash,
@@ -357,6 +385,11 @@ export const ENGINE_METHODS = [
   'previewMerge',
   'completeMerge',
   'planRevert',
+  'previewRevert',
+  'completeRevert',
+  'recoverable',
+  'restoreScenario',
+  'recoverDiscarded',
   'revert',
   'exportFile',
   'flush',

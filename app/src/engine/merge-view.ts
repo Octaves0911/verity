@@ -9,6 +9,7 @@ import {
   type CellData,
   type Conflict,
   type Json,
+  type MergeResult,
   type Repo,
   type Resolution,
   type Resolutions,
@@ -82,13 +83,6 @@ function colLetters(index: number): string {
     n = Math.floor((n - 1) / 26);
   }
   return out;
-}
-
-interface Sides {
-  base: SheetLayout[];
-  ours: SheetLayout[];
-  theirs: SheetLayout[];
-  merged: SheetLayout[];
 }
 
 function sheetName(sides: Sides, sheetId: string): string {
@@ -330,6 +324,78 @@ function describe(
   }
 }
 
+/** Choices the engine understands directly (everything but typed-in answers). */
+export function splitChoices(choices: MergeChoices): Resolutions {
+  const out: Resolutions = {};
+  for (const [id, choice] of Object.entries(choices))
+    if (choice.choice !== 'custom-input') out[id] = choice;
+  return out;
+}
+
+/** Reads typed-in answers as cell input against `layouts` (the merged layout). */
+export function readTypedAnswers(
+  conflicts: Conflict[],
+  choices: MergeChoices,
+  engineChoices: Resolutions,
+  layouts: SheetLayout[],
+): { resolutions: Resolutions; inputErrors: Map<string, string> } {
+  const inputErrors = new Map<string, string>();
+  const resolutions: Resolutions = { ...engineChoices };
+  for (const [id, choice] of Object.entries(choices)) {
+    if (choice.choice !== 'custom-input') continue;
+    const conflict = conflicts.find((c) => c.id === id);
+    if (!conflict) continue;
+    if (conflict.kind === 'value') {
+      if (choice.input.trim() === '') inputErrors.set(id, 'Type a name');
+      else resolutions[id] = { choice: 'custom', value: choice.input.trim() };
+    } else if (conflict.kind === 'cell' || conflict.kind === 'dangling-reference') {
+      const parsed = parseCellInput(choice.input, createFormulaContext(layouts, conflict.sheetId));
+      if (parsed.ok) resolutions[id] = { choice: 'custom', cell: parsed.cell };
+      else inputErrors.set(id, parsed.error);
+    }
+  }
+  return { resolutions, inputErrors };
+}
+
+export interface Sides {
+  base: SheetLayout[];
+  ours: SheetLayout[];
+  theirs: SheetLayout[];
+  merged: SheetLayout[];
+}
+
+export function describeConflicts(
+  conflicts: Conflict[],
+  sides: Sides,
+  ours: string,
+  theirs: string,
+  choices: MergeChoices,
+  inputErrors: Map<string, string>,
+): ConflictView[] {
+  return conflicts.map((c) => {
+    const inputError = inputErrors.get(c.id) ?? null;
+    return {
+      id: c.id,
+      kind: c.kind,
+      ...describe(c, sides, ours, theirs),
+      chosen: choices[c.id] ?? null,
+      inputError,
+      resolved: c.resolved && inputError === null,
+    };
+  });
+}
+
+export function describeWarnings(
+  warnings: MergeResult['warnings'],
+  sides: Sides,
+  what: string,
+): string[] {
+  return warnings.map(
+    (w) =>
+      `The formula in ${sheetName(sides, w.sheetId)}!${addressIn([sides.merged], w.sheetId, w.rowId, w.colId)} will show #REF!: it uses a row or column that ${what} removes.`,
+  );
+}
+
 /**
  * Works out a merge of `theirs` into the current scenario with the choices made so far, and
  * describes it for the conflict editor. Nothing is written.
@@ -341,9 +407,7 @@ export function previewMerge(
 ): { preview: MergePreview; resolutions: Resolutions } {
   const head = repo.refs.head;
   const ours = head?.kind === 'branch' ? head.name : '';
-  const engineChoices: Resolutions = {};
-  for (const [id, choice] of Object.entries(choices))
-    if (choice.choice !== 'custom-input') engineChoices[id] = choice;
+  const engineChoices = splitChoices(choices);
 
   // First pass without typed-in answers, to learn the layout they will be read against.
   const first = planMerge(repo, theirs, engineChoices);
@@ -382,25 +446,12 @@ export function previewMerge(
     };
   }
 
-  const firstLayouts = snapshotLayouts(repo.store, first.result.snapshot);
-  const inputErrors = new Map<string, string>();
-  const resolutions: Resolutions = { ...engineChoices };
-  for (const [id, choice] of Object.entries(choices)) {
-    if (choice.choice !== 'custom-input') continue;
-    const conflict = first.result.conflicts.find((c) => c.id === id);
-    if (!conflict) continue;
-    if (conflict.kind === 'value') {
-      if (choice.input.trim() === '') inputErrors.set(id, 'Type a name');
-      else resolutions[id] = { choice: 'custom', value: choice.input.trim() };
-    } else if (conflict.kind === 'cell' || conflict.kind === 'dangling-reference') {
-      const parsed = parseCellInput(
-        choice.input,
-        createFormulaContext(firstLayouts, conflict.sheetId),
-      );
-      if (parsed.ok) resolutions[id] = { choice: 'custom', cell: parsed.cell };
-      else inputErrors.set(id, parsed.error);
-    }
-  }
+  const { resolutions, inputErrors } = readTypedAnswers(
+    first.result.conflicts,
+    choices,
+    engineChoices,
+    snapshotLayouts(repo.store, first.result.snapshot),
+  );
   const plan =
     Object.keys(resolutions).length === Object.keys(engineChoices).length
       ? first
@@ -418,21 +469,15 @@ export function previewMerge(
     theirs: snapshotLayouts(repo.store, getCommit(repo.store, plan.theirsCommit).snapshot),
     merged: snapshotLayouts(repo.store, plan.result.snapshot),
   };
-  const conflicts: ConflictView[] = plan.result.conflicts.map((c) => {
-    const inputError = inputErrors.get(c.id) ?? null;
-    return {
-      id: c.id,
-      kind: c.kind,
-      ...describe(c, sides, ours, theirs),
-      chosen: choices[c.id] ?? null,
-      inputError,
-      resolved: c.resolved && inputError === null,
-    };
-  });
-  const warnings = plan.result.warnings.map(
-    (w) =>
-      `The formula in ${sheetName(sides, w.sheetId)}!${addressIn([sides.merged], w.sheetId, w.rowId, w.colId)} will show #REF!: it uses a row or column that the merge removes.`,
+  const conflicts = describeConflicts(
+    plan.result.conflicts,
+    sides,
+    ours,
+    theirs,
+    choices,
+    inputErrors,
   );
+  const warnings = describeWarnings(plan.result.warnings, sides, 'the merge');
   const unresolved = conflicts.filter((c) => !c.resolved).length;
   return {
     preview: {

@@ -36,6 +36,7 @@ import {
   loadSheet,
   log as logCore,
   mergeBranch as mergeCore,
+  mergeSnapshots,
   newId,
   parseCellInput,
   planMerge as planMergeCore,
@@ -68,6 +69,7 @@ import type {
   AsyncEngine,
   CellEditInput,
   CommitDetail,
+  Recoverable,
   CellView,
   CellWindow,
   CreateWorkbookInput,
@@ -91,6 +93,7 @@ import {
 } from './persist';
 import { buildCompare } from './compare';
 import { previewMerge as previewMergeView, type MergeChoices } from './merge-view';
+import { previewRevert as previewRevertView } from './revert-view';
 import { summarizeChanges } from './summary';
 
 export class ServiceError extends Error {
@@ -906,6 +909,129 @@ export class EngineService implements AsyncEngine {
         if (outcome.status !== 'conflicts') this.resetUndo();
         return { outcome: outcome as MergeView, state: this.state() };
       });
+    });
+  }
+
+  previewRevert(commit: Hash, choices: MergeChoices = {}) {
+    return this.run(() => previewRevertView(this.open().repo, commit, choices).preview);
+  }
+
+  completeRevert(commit: Hash, options: { choices?: MergeChoices; message?: string }) {
+    return this.run(() => {
+      const wb = this.open();
+      const { preview, resolutions } = previewRevertView(wb.repo, commit, options.choices ?? {});
+      if (preview.status === 'not-allowed')
+        throw new ServiceError('INVALID_INPUT', preview.reason ?? 'This version cannot be undone');
+      if (preview.unresolved > 0) {
+        throw new ServiceError(
+          'UNRESOLVED_CONFLICTS',
+          `${preview.unresolved} conflict(s) still need a decision`,
+        );
+      }
+      const message = options.message?.trim() || undefined;
+      return this.durable((w) =>
+        revertCommit(w.repo, commit, {
+          author: this.author,
+          resolutions,
+          ...(message ? { message } : {}),
+        }),
+      ).then((outcome) => {
+        if (outcome.status === 'reverted') this.resetUndo();
+        return { outcome: outcome as RevertView, state: this.state() };
+      });
+    });
+  }
+
+  /**
+   * Deleted scenarios whose versions are in no current scenario, newest first, one per name.
+   * (A deleted scenario that was merged somewhere loses nothing, so it is not listed.)
+   */
+  private lostScenarios(): Array<{ name: string; tip: Hash; deletedAt: number }> {
+    const wb = this.open();
+    const tips = Object.values(wb.repo.refs.branches);
+    const out: Array<{ name: string; tip: Hash; deletedAt: number }> = [];
+    for (const entry of [...wb.repo.refs.reflog].reverse()) {
+      if (!entry.ref.startsWith('branch/') || entry.action !== 'delete branch' || !entry.from)
+        continue;
+      const name = entry.ref.slice(7);
+      if (out.some((o) => o.name === name) || !wb.repo.store.has(entry.from)) continue;
+      const kept = tips.some((tip) => isAncestor(wb.repo.store, entry.from!, tip));
+      if (!kept) out.push({ name, tip: entry.from, deletedAt: entry.timestamp });
+    }
+    return out;
+  }
+
+  recoverable() {
+    return this.run((): Recoverable => {
+      const wb = this.open();
+      const { reflog, branches } = wb.repo.refs;
+      const scenarios = this.lostScenarios().map((entry) => ({
+        name: entry.name,
+        tip: entry.tip,
+        deletedAt: entry.deletedAt,
+        lastMessage: getCommit(wb.repo.store, entry.tip).message,
+        nameTaken: branches[entry.name] !== undefined,
+      }));
+      const discarded: Recoverable['discarded'] = [];
+      const layouts = (snap: Hash) => this.layouts(snap);
+      for (const entry of reflog) {
+        if (entry.ref !== 'working' || entry.action !== 'discard' || !entry.from || !entry.to)
+          continue;
+        if (!wb.repo.store.has(entry.from) || !wb.repo.store.has(entry.to)) continue;
+        const after = layouts(entry.from);
+        const summary = summarizeChanges(
+          diffSnapshots(wb.repo.store, entry.to, entry.from),
+          after,
+          (cell, sheetId) => cellInputText(cell, createFormulaContext(after, sheetId)),
+        );
+        discarded.push({
+          id: entry.from,
+          discardedAt: entry.timestamp,
+          summary: summary.suggestedMessage,
+        });
+      }
+      discarded.sort((a, b) => b.discardedAt - a.discardedAt);
+      return {
+        scenarios,
+        discarded: discarded.filter((d, i, all) => all.findIndex((x) => x.id === d.id) === i),
+      };
+    });
+  }
+
+  restoreScenario(name: string, as?: string) {
+    return this.run(() => {
+      const lost = this.lostScenarios().find((entry) => entry.name === name);
+      if (!lost)
+        throw new ServiceError(
+          'INVALID_INPUT',
+          `There is no deleted scenario called ${name} to bring back`,
+        );
+      const tip = lost.tip;
+      const target = (as ?? name).trim();
+      return this.durable((w) => createBranchCore(w.repo, target, { from: tip })).then(() =>
+        this.state(),
+      );
+    });
+  }
+
+  recoverDiscarded(id: Hash) {
+    return this.run(async () => {
+      const wb = this.open();
+      const entry = wb.repo.refs.reflog.find(
+        (e) => e.ref === 'working' && e.action === 'discard' && e.from === id,
+      );
+      if (!entry || !entry.to)
+        throw new ServiceError('INVALID_INPUT', 'Those discarded changes are no longer available');
+      // Put the discarded changes on top of what is there now, as a three-way merge.
+      const working = requireInitialized(wb.repo).working;
+      const result = mergeSnapshots(wb.repo.store, entry.to, working, id);
+      if (result.unresolved > 0) {
+        throw new ServiceError(
+          'UNRESOLVED_CONFLICTS',
+          `Some of the discarded changes clash with edits made since (${result.unresolved} cell(s) changed both ways)`,
+        );
+      }
+      return this.editWorking(() => result.snapshot);
     });
   }
 

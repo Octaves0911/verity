@@ -18,6 +18,8 @@ export interface HistoryPanelProps {
   onOpenVersion(hash: string): void;
   /** Compare that version with what is on screen. */
   onCompare(hash: string): void;
+  /** Undo that version in the current scenario (adds a new version). */
+  onUndo(hash: string): void;
   onBack(): void;
   onClose(): void;
 }
@@ -28,6 +30,7 @@ export function HistoryPanel({
   state,
   onOpenVersion,
   onCompare,
+  onUndo,
   onBack,
   onClose,
 }: HistoryPanelProps) {
@@ -372,6 +375,13 @@ export function HistoryPanel({
                 Open this version (read-only)
               </button>
             )}
+            {state.head.kind === 'branch' &&
+              detail.item.parents.length > 0 &&
+              detail.containedIn.includes(state.head.name) && (
+                <button type="button" className="btn" onClick={() => onUndo(detail.item.hash)}>
+                  Undo this version (revert)
+                </button>
+              )}
             {!detail.isHead && (
               <button type="button" className="btn" onClick={() => onCompare(detail.item.hash)}>
                 Compare with what&apos;s on screen

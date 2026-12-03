@@ -1,7 +1,9 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import type { WorkbookState } from '@/engine/api';
+import type { Recoverable, WorkbookState } from '@/engine/api';
+import { engine } from '@/engine/client';
+import { relativeTime } from '@/lib/describe';
 
 export interface ScenarioMenuProps {
   state: WorkbookState;
@@ -11,6 +13,10 @@ export interface ScenarioMenuProps {
   onDelete(name: string): void;
   /** Merge that scenario into the current one. */
   onMerge(name: string): void;
+  /** Bring back a deleted scenario (under `as` if its name is taken). */
+  onRestore(name: string, as?: string): Promise<boolean>;
+  /** Bring back discarded unsaved changes. */
+  onRecoverDiscarded(id: string): Promise<boolean>;
 }
 
 function compared(ahead: number, behind: number, base: string): string {
@@ -32,14 +38,29 @@ export function ScenarioMenu({
   onRename,
   onDelete,
   onMerge,
+  onRestore,
+  onRecoverDiscarded,
 }: ScenarioMenuProps) {
   const [open, setOpen] = useState(false);
+  const [recoverable, setRecoverable] = useState<Recoverable | null>(null);
   const [newName, setNewName] = useState('');
   const [renaming, setRenaming] = useState<{ from: string; to: string } | null>(null);
   const panel = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const base = state.branches.find((b) => b.isDefault)?.name ?? 'main';
   const current = state.head.kind === 'branch' ? state.head.name : null;
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    engine
+      .recoverable()
+      .then((r) => !cancelled && setRecoverable(r))
+      .catch(() => !cancelled && setRecoverable(null));
+    return () => {
+      cancelled = true;
+    };
+  }, [open, state]);
 
   useEffect(() => {
     if (!open) return;
@@ -231,6 +252,64 @@ export function ScenarioMenu({
           <p className="text-xs" style={{ color: 'var(--muted)' }}>
             Unsaved changes come along to the new scenario.
           </p>
+          {recoverable && recoverable.scenarios.length + recoverable.discarded.length > 0 && (
+            <section
+              aria-label="Recently deleted"
+              className="space-y-1 border-t pt-3"
+              style={{ borderColor: 'var(--line)' }}
+            >
+              <h3 className="text-sm font-semibold">Recently deleted</h3>
+              <p className="text-xs" style={{ color: 'var(--muted)' }}>
+                Kept for 30 days.
+              </p>
+              <ul className="space-y-1 text-sm" data-testid="recently-deleted">
+                {recoverable.scenarios.map((r) => (
+                  <li key={`s-${r.name}`} className="flex items-center gap-2">
+                    <span className="flex-1">
+                      Scenario <strong>{r.name}</strong>
+                      <span className="block text-xs" style={{ color: 'var(--muted)' }}>
+                        deleted {relativeTime(r.deletedAt)} · last version “{r.lastMessage}”
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      className="btn"
+                      aria-label={`Bring back ${r.name}`}
+                      onClick={() =>
+                        void onRestore(
+                          r.name,
+                          r.nameTaken ? `${r.name} (restored)` : undefined,
+                        ).then((ok) => ok && setOpen(false))
+                      }
+                    >
+                      Bring back{r.nameTaken ? ' as a copy' : ''}
+                    </button>
+                  </li>
+                ))}
+                {recoverable.discarded.map((d) => (
+                  <li key={`d-${d.id}`} className="flex items-center gap-2">
+                    <span className="flex-1">
+                      Discarded changes
+                      <span className="block text-xs" style={{ color: 'var(--muted)' }}>
+                        {relativeTime(d.discardedAt)} · {d.summary}
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      className="btn"
+                      aria-label={`Bring back discarded changes: ${d.summary}`}
+                      disabled={state.head.kind !== 'branch'}
+                      onClick={() =>
+                        void onRecoverDiscarded(d.id).then((ok) => ok && setOpen(false))
+                      }
+                    >
+                      Bring back
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
         </div>
       )}
     </div>

@@ -57,7 +57,7 @@ test('merge with a conflict: see the three versions, decide, and merge', async (
   await expect(screen.getByTestId('merge-progress')).toHaveText('1 of 1 conflict decided');
   await expect(screen.getByTestId('merge-status')).toContainText('Every conflict has a decision.');
   // The effect of the choice is shown before merging.
-  await expect(screen.getByTestId('merge-impact')).toContainText('Plan!F16: 11 → 18');
+  await expect(screen.getByTestId('outcome-impact')).toContainText('Plan!F16: 11 → 18');
   await expect(mergeButton).toBeEnabled();
   await mergeButton.click();
 
@@ -131,10 +131,10 @@ test('a merge that brings in a risk must be acknowledged', async ({ page }) => {
   await saveVersion(page);
   await (await menu(page)).getByRole('button', { name: 'Merge Shortcut into main' }).click();
   const screen = page.getByRole('region', { name: 'Merge Shortcut into main' });
-  await expect(screen.getByTestId('merge-risks')).toContainText('Plan!F16');
+  await expect(screen.getByTestId('outcome-risks')).toContainText('Plan!F16');
   const mergeButton = screen.getByRole('button', { name: 'Merge (creates a merge version)' });
   await expect(mergeButton).toBeDisabled();
-  await screen.getByLabel('I have looked at these and want to merge anyway').check();
+  await screen.getByLabel('I have looked at these and want to go ahead').check();
   await mergeButton.click();
   await expect(cell(page, 15, 5)).toHaveText('20');
 });

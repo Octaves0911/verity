@@ -22,6 +22,7 @@ import { ComparePanel, DIFF_LEGEND, type CompareBase } from './ComparePanel';
 import type { GridDiffMark } from './Grid';
 import { HistoryPanel } from './HistoryPanel';
 import { MergeScreen } from './MergeScreen';
+import { RevertScreen } from './RevertScreen';
 import { ImportReportPanel } from './ImportReportPanel';
 import { SaveVersionDialog } from './SaveVersionDialog';
 import { ScenarioMenu } from './ScenarioMenu';
@@ -103,10 +104,13 @@ export function Editor({ workbookId }: { workbookId: string }) {
     | { kind: 'switch'; name: string }
     | { kind: 'view'; hash: string }
     | { kind: 'merge'; name: string }
+    | { kind: 'revert'; hash: string }
     | null
   >(null);
   /** The scenario being merged into the current one, while the merge screen is open. */
   const [merging, setMerging] = useState<string | null>(null);
+  /** The version being undone, while the undo screen is open. */
+  const [reverting, setReverting] = useState<string | null>(null);
   /** The side panel: version history or compare. Only one is open at a time. */
   const [panel, setPanel] = useState<'history' | 'compare' | null>(null);
   const [compareBase, setCompareBase] = useState<CompareBase>({ kind: 'saved' });
@@ -530,19 +534,52 @@ export function Editor({ workbookId }: { workbookId: string }) {
     }
   };
 
+  /** Carries out what was waiting on the unsaved-changes question. */
   const runPending = (
     pending: NonNullable<typeof switchPrompt>,
     options: { discard?: boolean } = {},
-  ) =>
-    pending.kind === 'switch'
-      ? void switchTo(pending.name, options)
-      : pending.kind === 'view'
-        ? void viewVersion(pending.hash, options)
-        : options.discard
-          ? void apply(() => engine.discardChanges(), afterSwitch).then(
-              (r) => r && setMerging(pending.name),
-            )
-          : setMerging(pending.name);
+  ) => {
+    switch (pending.kind) {
+      case 'switch':
+        void switchTo(pending.name, options);
+        return;
+      case 'view':
+        void viewVersion(pending.hash, options);
+        return;
+      case 'merge':
+      case 'revert': {
+        const open = () =>
+          pending.kind === 'merge' ? setMerging(pending.name) : setReverting(pending.hash);
+        if (options.discard)
+          void apply(() => engine.discardChanges(), afterSwitch).then((r) => r && open());
+        else open();
+        return;
+      }
+    }
+  };
+
+  /** Undoing a version, like merging, works on saved versions. */
+  const startUndo = (hash: string) => {
+    setNotice(null);
+    setPanel(null);
+    if (state?.dirty) setSwitchPrompt({ kind: 'revert', hash });
+    else setReverting(hash);
+  };
+
+  const restoreScenario = async (name: string, as?: string): Promise<boolean> => {
+    const result = await apply(() => engine.restoreScenario(name, as));
+    if (result) setNotice(`Brought back the scenario ${as ?? name}.`);
+    return result !== null;
+  };
+
+  const recoverDiscarded = async (id: string): Promise<boolean> => {
+    const result = await apply(() => engine.recoverDiscarded(id));
+    if (result)
+      setNotice(
+        'Brought back the discarded changes. They are unsaved; save a version to keep them.',
+      );
+    return result !== null;
+  };
 
   /** Merging needs everything saved as a version first. */
   const startMerge = (name: string) => {
@@ -673,6 +710,8 @@ export function Editor({ workbookId }: { workbookId: string }) {
           onRename={renameScenario}
           onDelete={(name) => setDeleteScenario({ name, unmerged: false })}
           onMerge={startMerge}
+          onRestore={restoreScenario}
+          onRecoverDiscarded={recoverDiscarded}
         />
         <div className="ml-auto flex items-center gap-2">
           <button
@@ -736,7 +775,7 @@ export function Editor({ workbookId }: { workbookId: string }) {
         />
       )}
 
-      {!merging && (
+      {!merging && !reverting && (
         <Toolbar
           canUndo={state.canUndo}
           canRedo={state.canRedo}
@@ -751,7 +790,7 @@ export function Editor({ workbookId }: { workbookId: string }) {
         />
       )}
 
-      {!merging && (
+      {!merging && !reverting && (
         <FormulaBar
           address={areaLabel(area)}
           input={activeCell?.input ?? ''}
@@ -775,6 +814,23 @@ export function Editor({ workbookId }: { workbookId: string }) {
         />
       )}
 
+      {reverting && (
+        <RevertScreen
+          state={state}
+          hash={reverting}
+          onCancel={() => {
+            setReverting(null);
+            grid.current?.focus();
+          }}
+          onDone={(next, summary) => {
+            setReverting(null);
+            setState(next);
+            afterSwitch(next);
+            void reload(next);
+            setNotice(summary);
+          }}
+        />
+      )}
       {merging && (
         <MergeScreen
           state={state}
@@ -792,7 +848,7 @@ export function Editor({ workbookId }: { workbookId: string }) {
           }}
         />
       )}
-      <div className="flex min-h-0 flex-1" hidden={merging !== null}>
+      <div className="flex min-h-0 flex-1" hidden={merging !== null || reverting !== null}>
         <div className="min-w-0 flex-1">
           <Grid
             ref={grid}
@@ -821,6 +877,7 @@ export function Editor({ workbookId }: { workbookId: string }) {
           <HistoryPanel
             state={state}
             onOpenVersion={(hash) => void viewVersion(hash)}
+            onUndo={startUndo}
             onCompare={(hash) => {
               setCompareBase({ kind: 'commit', hash });
               setPanel('compare');
@@ -843,7 +900,7 @@ export function Editor({ workbookId }: { workbookId: string }) {
         )}
       </div>
 
-      {!merging && (
+      {!merging && !reverting && (
         <SheetTabs
           sheets={state.sheets}
           activeId={sheetId}
@@ -927,7 +984,9 @@ export function Editor({ workbookId }: { workbookId: string }) {
               ? 'Discard and open'
               : switchPrompt?.kind === 'merge'
                 ? 'Discard and merge'
-                : 'Discard and switch',
+                : switchPrompt?.kind === 'revert'
+                  ? 'Discard and undo'
+                  : 'Discard and switch',
           danger: true,
           onClick: () => {
             const pending = switchPrompt;
@@ -944,6 +1003,8 @@ export function Editor({ workbookId }: { workbookId: string }) {
       >
         {switchPrompt?.kind === 'view' ? (
           <>Opening an old version replaces what is on screen.</>
+        ) : switchPrompt?.kind === 'revert' ? (
+          <>Undoing a version works on saved versions only.</>
         ) : switchPrompt?.kind === 'merge' ? (
           <>
             Merging <strong>{switchPrompt.name}</strong> works on saved versions only.
