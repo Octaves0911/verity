@@ -13,6 +13,8 @@ import { Dialog } from './Dialog';
 import { FormulaBar } from './FormulaBar';
 import { Grid, type GridCommand, type GridEditing, type GridHandle } from './Grid';
 import { ImportReportPanel } from './ImportReportPanel';
+import { SaveVersionDialog } from './SaveVersionDialog';
+import { ScenarioMenu } from './ScenarioMenu';
 import { SheetTabs } from './SheetTabs';
 import { Toolbar, type ToolbarAction } from './Toolbar';
 
@@ -70,6 +72,10 @@ export function Editor({ workbookId }: { workbookId: string }) {
   const [frozen, setFrozen] = useState<Frozen>({ rows: 0, cols: 0 });
   const [report, setReport] = useState<ImportReportView | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [saving, setSaving] = useState<{ then?: () => void } | null>(null);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [switchPrompt, setSwitchPrompt] = useState<string | null>(null);
+  const [deleteScenario, setDeleteScenario] = useState<{ name: string; unmerged: boolean } | null>(null);
 
   const viewArea = useRef<Area>({ row0: 0, row1: 40, col0: 0, col1: 12 });
   const loaded = useRef<Area[]>([]);
@@ -163,6 +169,21 @@ export function Editor({ workbookId }: { workbookId: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state?.workbookId]);
 
+  // Ctrl/Cmd+S opens "Save version" instead of the browser's "save page" dialog. It does not
+  // wait for the screen to catch up: a cell still being typed in is committed first, and the
+  // dialog asks the engine (which runs calls in order) what is unsaved.
+  const onSaveShortcut = useRef<() => void>(() => undefined);
+  useEffect(() => {
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 's') {
+        event.preventDefault();
+        onSaveShortcut.current();
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, []);
+
   /* Running engine calls -------------------------------------------------- */
 
   const apply = useCallback(
@@ -223,6 +244,12 @@ export function Editor({ workbookId }: { workbookId: string }) {
       return;
     }
     setFormulaError(null);
+  };
+
+  onSaveShortcut.current = () => {
+    if (state?.head.kind !== 'branch' || saving) return;
+    if (editing) void commitEdit(null);
+    setSaving({});
   };
 
   const cancelEdit = () => {
@@ -331,6 +358,54 @@ export function Editor({ workbookId }: { workbookId: string }) {
     }
   };
 
+  /* Scenarios ------------------------------------------------------------- */
+
+  /** After the working tree is replaced, keep the current sheet if it still exists. */
+  const afterSwitch = (next: WorkbookState) => {
+    if (!next.sheets.some((s) => s.id === sheetId)) setSheetId(next.sheets[0]?.id ?? null);
+    else clampSelection(next);
+    setEditing(null);
+  };
+
+  const switchTo = async (name: string, options: { discard?: boolean } = {}) => {
+    setNotice(null);
+    try {
+      const next = await engine.switchBranch(name, options);
+      setState(next);
+      afterSwitch(next);
+      await reload(next);
+      setNotice(`Switched to the scenario ${name}.`);
+    } catch (error) {
+      if ((error as { code?: string }).code === 'DIRTY_WORKING_TREE') setSwitchPrompt(name);
+      else setNotice(describe(error));
+    }
+  };
+
+  const createScenario = async (name: string): Promise<boolean> => {
+    const result = await apply(() => engine.createBranch(name), afterSwitch);
+    if (result) setNotice(`Created the scenario ${name.trim()}. You are now working in it.`);
+    return result !== null;
+  };
+
+  const renameScenario = async (from: string, to: string): Promise<boolean> =>
+    (await apply(() => engine.renameBranch(from, to))) !== null;
+
+  const removeScenario = async (name: string, force: boolean) => {
+    setNotice(null);
+    try {
+      const next = await engine.deleteBranch(name, { force });
+      setState(next);
+      setDeleteScenario(null);
+      setNotice(`Deleted the scenario ${name}.`);
+    } catch (error) {
+      if ((error as { code?: string }).code === 'UNMERGED_BRANCH') setDeleteScenario({ name, unmerged: true });
+      else {
+        setDeleteScenario(null);
+        setNotice(describe(error));
+      }
+    }
+  };
+
   /* Status ---------------------------------------------------------------- */
 
   const stats = useMemo(() => {
@@ -380,16 +455,41 @@ export function Editor({ workbookId }: { workbookId: string }) {
           ← Workbooks
         </Link>
         <h1 className="text-lg font-semibold">{state.name}</h1>
-        <span className="rounded-full border px-2 py-0.5 text-sm" style={{ borderColor: 'var(--line-strong)' }} data-testid="scenario">
-          {state.head.kind === 'branch' ? (
-            <>
-              Scenario (branch): <strong>{state.head.name}</strong>
-            </>
-          ) : (
-            'Viewing an old version (read-only)'
-          )}
-        </span>
+        <ScenarioMenu
+          state={state}
+          onSwitch={(name) => void switchTo(name)}
+          onCreate={createScenario}
+          onRename={renameScenario}
+          onDelete={(name) => setDeleteScenario({ name, unmerged: false })}
+        />
+        <div className="ml-auto flex items-center gap-2">
+          <button type="button" className="btn" disabled={!state.dirty || readOnly} onClick={() => setConfirmDiscard(true)}>
+            Discard changes
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={!state.dirty || readOnly}
+            title="Save version (Ctrl/⌘+S)"
+            onClick={() => setSaving({})}
+          >
+            Save version (commit)
+          </button>
+        </div>
       </header>
+
+      {readOnly && (
+        <div
+          role="status"
+          className="flex items-center gap-3 border-b px-3 py-2 text-sm"
+          style={{ borderColor: 'var(--line)', background: 'var(--accent-soft)' }}
+        >
+          You are looking at an old version. It is read-only.
+          <button type="button" className="btn" onClick={() => void switchTo(state.branches.find((b) => b.isDefault)?.name ?? 'main')}>
+            Back to {state.branches.find((b) => b.isDefault)?.name ?? 'main'}
+          </button>
+        </div>
+      )}
 
       {report && (
         <ImportReportPanel
@@ -485,6 +585,85 @@ export function Editor({ workbookId }: { workbookId: string }) {
           {notice}
         </span>
       </footer>
+
+      <SaveVersionDialog
+        open={saving !== null}
+        scenario={state.head.kind === 'branch' ? state.head.name : ''}
+        onCancel={() => {
+          setSaving(null);
+          grid.current?.focus();
+        }}
+        onSaved={({ commit, message }) => {
+          const then = saving?.then;
+          setSaving(null);
+          void engine.getState().then((next) => {
+            setState(next);
+            setNotice(`Saved version “${message}” (${commit.slice(0, 8)}).`);
+            then?.();
+          });
+          grid.current?.focus();
+        }}
+      />
+
+      <Dialog
+        open={confirmDiscard}
+        title="Discard unsaved changes?"
+        confirmLabel="Discard changes"
+        danger
+        onCancel={() => setConfirmDiscard(false)}
+        onConfirm={() => {
+          setConfirmDiscard(false);
+          void apply(() => engine.discardChanges(), afterSwitch).then((r) => r && setNotice('Unsaved changes were discarded.'));
+        }}
+      >
+        Everything since the last saved version goes back to how it was. Discarded work can still be recovered for 30 days.
+      </Dialog>
+
+      <Dialog
+        open={switchPrompt !== null}
+        title="You have unsaved changes"
+        confirmLabel="Save version first"
+        secondary={{
+          label: 'Discard and switch',
+          danger: true,
+          onClick: () => {
+            const target = switchPrompt;
+            setSwitchPrompt(null);
+            if (target) void switchTo(target, { discard: true });
+          },
+        }}
+        onCancel={() => setSwitchPrompt(null)}
+        onConfirm={() => {
+          const target = switchPrompt;
+          setSwitchPrompt(null);
+          if (target) setSaving({ then: () => void switchTo(target) });
+        }}
+      >
+        Switching to the scenario <strong>{switchPrompt}</strong> replaces what is on screen. Save your changes as a version first, or
+        discard them.
+      </Dialog>
+
+      <Dialog
+        open={deleteScenario !== null}
+        title={deleteScenario?.unmerged ? 'This scenario has work nowhere else' : 'Delete this scenario?'}
+        confirmLabel={deleteScenario?.unmerged ? 'Delete anyway' : 'Delete scenario'}
+        danger
+        onCancel={() => setDeleteScenario(null)}
+        onConfirm={() => {
+          if (deleteScenario) void removeScenario(deleteScenario.name, deleteScenario.unmerged);
+        }}
+      >
+        {deleteScenario?.unmerged ? (
+          <>
+            <strong>{deleteScenario.name}</strong> has saved versions that are not in any other scenario. Deleting it hides them; they
+            can be recovered for 30 days.
+          </>
+        ) : (
+          <>
+            The scenario <strong>{deleteScenario?.name}</strong> will be removed. Its versions stay wherever they were merged.
+          </>
+        )}
+      </Dialog>
 
       <Dialog
         open={confirmDelete !== null}

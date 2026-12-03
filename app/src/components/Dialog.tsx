@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 
 export interface DialogProps {
   open: boolean;
@@ -10,13 +10,17 @@ export interface DialogProps {
   cancelLabel?: string;
   danger?: boolean;
   busy?: boolean;
+  /** A third choice, shown between Cancel and the main action. */
+  secondary?: { label: string; onClick(): void; danger?: boolean };
   onConfirm(): void;
   onCancel(): void;
 }
 
 /** A modal built on the native <dialog>, which traps focus and closes on Escape. */
-export function Dialog({ open, title, children, confirmLabel, cancelLabel = 'Cancel', danger, busy, onConfirm, onCancel }: DialogProps) {
+export function Dialog({ open, title, children, confirmLabel, cancelLabel = 'Cancel', danger, busy, secondary, onConfirm, onCancel }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
+  // Several dialogs can be on a page at once; each title needs its own id.
+  const titleId = useId();
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
@@ -27,7 +31,7 @@ export function Dialog({ open, title, children, confirmLabel, cancelLabel = 'Can
   return (
     <dialog
       ref={ref}
-      aria-labelledby="dialog-title"
+      aria-labelledby={titleId}
       className="m-auto max-w-md rounded-lg border p-0 backdrop:bg-black/40"
       style={{ background: 'var(--surface)', color: 'var(--ink)', borderColor: 'var(--line-strong)' }}
       onCancel={(e) => {
@@ -43,7 +47,7 @@ export function Dialog({ open, title, children, confirmLabel, cancelLabel = 'Can
           onConfirm();
         }}
       >
-        <h2 id="dialog-title" className="text-lg font-semibold">
+        <h2 id={titleId} className="text-lg font-semibold">
           {title}
         </h2>
         <div className="text-sm" style={{ color: 'var(--muted)' }}>
@@ -53,6 +57,11 @@ export function Dialog({ open, title, children, confirmLabel, cancelLabel = 'Can
           <button type="button" className="btn" onClick={onCancel}>
             {cancelLabel}
           </button>
+          {secondary && (
+            <button type="button" className={`btn${secondary.danger ? ' btn-danger' : ''}`} disabled={busy} onClick={secondary.onClick}>
+              {secondary.label}
+            </button>
+          )}
           <button type="submit" className={`btn ${danger ? 'btn-danger' : 'btn-primary'}`} disabled={busy} autoFocus>
             {confirmLabel}
           </button>

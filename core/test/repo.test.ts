@@ -156,6 +156,10 @@ describe('branches', () => {
   it('refuses to switch with unsaved changes unless asked to discard them', () => {
     const f = trackedWorkbook();
     createBranch(f.repo, 'other');
+    switchBranch(f.repo, 'other');
+    edit(f, 4, 2, 'only on other');
+    commit(f.repo, { message: 'other moves on', author: alice });
+    switchBranch(f.repo, 'main');
     edit(f, 0, 0, 555);
     const dirtySnapshot = getWorkingSnapshot(f.repo);
     expect(codeOf(() => switchBranch(f.repo, 'other'))).toBe('DIRTY_WORKING_TREE');
@@ -169,6 +173,25 @@ describe('branches', () => {
     const entry = f.repo.refs.reflog.find((e) => e.ref === 'working' && e.action === 'discard');
     expect(entry?.from).toBe(dirtySnapshot);
     expect(f.repo.store.has(dirtySnapshot)).toBe(true);
+  });
+
+  it('carries unsaved changes into a scenario at the same version, like git checkout -b', () => {
+    const f = trackedWorkbook();
+    edit(f, 0, 0, 999);
+    createBranch(f.repo, 'try it');
+    switchBranch(f.repo, 'try it');
+    expect(currentBranch(f.repo)).toBe('try it');
+    expect(valueAt(f, 0, 0)).toBe(999);
+    expect(isDirty(f.repo)).toBe(true);
+    // Saving puts the change on the new scenario only.
+    commit(f.repo, { message: 'on try it', author: alice });
+    switchBranch(f.repo, 'main');
+    expect(valueAt(f, 0, 0)).toBe(100);
+    // With discard, the changes are dropped even when the version is the same.
+    createBranch(f.repo, 'second');
+    edit(f, 1, 0, 1);
+    switchBranch(f.repo, 'second', { discard: true });
+    expect(valueAt(f, 1, 0)).toBe(200);
   });
 
   it('validates scenario names and rejects duplicates and unknown commits', () => {

@@ -12,6 +12,9 @@ import type {
   WorkbookDiff,
 } from '@verity/core';
 
+export type { ChangeSummary, SheetChangeSummary } from './summary';
+import type { ChangeSummary } from './summary';
+
 /** The report shown after importing a file (see core's ImportReport). */
 export type ImportReportView = ImportReport;
 
@@ -175,8 +178,14 @@ export interface EngineApi {
   renameSheet(sheetId: string, name: string): WorkbookState;
   deleteSheet(sheetId: string): WorkbookState;
 
+  /** What "Save version" would save: the unsaved changes, and a suggested message. */
+  changeSummary(): ChangeSummary;
   commit(input: { message: string; body?: string }): { commit: Hash; state: WorkbookState };
-  createBranch(name: string, from?: Hash): WorkbookState;
+  /**
+   * New scenario. By default it starts at the current version and becomes the current scenario,
+   * taking any unsaved changes along.
+   */
+  createBranch(name: string, options?: { from?: Hash; switchTo?: boolean }): WorkbookState;
   switchBranch(name: string, options?: { discard?: boolean }): WorkbookState;
   renameBranch(from: string, to: string): WorkbookState;
   deleteBranch(name: string, options?: { force?: boolean }): WorkbookState;
@@ -221,6 +230,7 @@ export const ENGINE_METHODS = [
   'addSheet',
   'renameSheet',
   'deleteSheet',
+  'changeSummary',
   'commit',
   'createBranch',
   'switchBranch',

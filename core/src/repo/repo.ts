@@ -230,14 +230,23 @@ function checkClean(repo: Repo, options: SwitchOptions): void {
   discardChanges(repo);
 }
 
-/** "Switch scenario": checks out a branch. Refuses when there are uncommitted changes. */
+/**
+ * "Switch scenario": checks out a branch. Refuses when there are uncommitted changes, unless the
+ * other scenario is at the very same version: then the unsaved changes come along, as with
+ * `git checkout -b` (nothing in them can clash). With `discard`, they are thrown away instead.
+ */
 export function switchBranch(repo: Repo, name: string, options: SwitchOptions = {}): void {
   const { head } = requireInitialized(repo);
   const tip = repo.refs.branches[name];
   if (tip === undefined) throw new RepoError('BRANCH_NOT_FOUND', `Scenario not found: ${name}`);
   if (head.kind === 'branch' && head.name === name) return;
-  checkClean(repo, options);
   const from = headCommitHash(repo);
+  if (tip === from && !options.discard) {
+    repo.refs.head = { kind: 'branch', name };
+    logRef(repo, 'HEAD', from, tip, `switch to ${name} (keeping unsaved changes)`);
+    return;
+  }
+  checkClean(repo, options);
   repo.refs.head = { kind: 'branch', name };
   repo.refs.working = getCommit(repo.store, tip).snapshot;
   logRef(repo, 'HEAD', from, tip, `switch to ${name}`);

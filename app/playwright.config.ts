@@ -7,6 +7,9 @@ export default defineConfig({
   testDir: './e2e',
   timeout: 60_000,
   fullyParallel: false,
+  // One retry for browser start-up hiccups (seen once in 48 runs: a context that took over a
+  // minute to open). A test that only passes on retry is still reported as "flaky".
+  retries: 1,
   reporter: 'list',
   use: {
     baseURL: `http://localhost:${PORT}`,

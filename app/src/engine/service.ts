@@ -86,6 +86,7 @@ import {
   type SaveHooks,
   type VerityDatabase,
 } from './persist';
+import { summarizeChanges } from './summary';
 
 export class ServiceError extends Error {
   constructor(
@@ -655,8 +656,28 @@ export class EngineService implements AsyncEngine {
     );
   }
 
-  createBranch(name: string, from?: Hash) {
-    return this.run(() => this.durable((wb) => createBranchCore(wb.repo, name, from ? { from } : {})).then(() => this.state()));
+  changeSummary() {
+    return this.run(() => {
+      const wb = this.open();
+      const working = requireInitialized(wb.repo).working;
+      const saved = getCommit(wb.repo.store, headCommitHash(wb.repo)).snapshot;
+      const layouts = this.layouts(working);
+      const diff = diffSnapshots(wb.repo.store, saved, working);
+      return summarizeChanges(diff, layouts, (cell, sheetId) => cellInputText(cell, createFormulaContext(layouts, sheetId)));
+    });
+  }
+
+  createBranch(name: string, options: { from?: Hash; switchTo?: boolean } = {}) {
+    return this.run(() =>
+      this.durable((wb) => {
+        createBranchCore(wb.repo, name.trim(), options.from ? { from: options.from } : {});
+        // A scenario created at the current version can take unsaved changes along.
+        if (options.switchTo !== false) switchCore(wb.repo, name.trim());
+      }).then(() => {
+        if (options.switchTo !== false) this.resetUndo();
+        return this.state();
+      }),
+    );
   }
 
   switchBranch(name: string, options: { discard?: boolean } = {}) {
