@@ -176,7 +176,8 @@ export function detectRisks(input: RiskInput, options: RiskOptions = {}): RiskFl
       add({
         ...where,
         rule: 'sign-flip',
-        severity: 'warning',
+        // Turning negative is a risk; turning positive is worth knowing but not a warning.
+        severity: after < 0 ? 'warning' : 'info',
         message: `Went from ${fmt(before)} to ${fmt(after)}: it changed from ${before > 0 ? 'positive to negative' : 'negative to positive'}.`,
       });
     } else if (

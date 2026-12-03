@@ -21,6 +21,7 @@ import { Grid, type GridCommand, type GridEditing, type GridHandle } from './Gri
 import { ComparePanel, DIFF_LEGEND, type CompareBase } from './ComparePanel';
 import type { GridDiffMark } from './Grid';
 import { HistoryPanel } from './HistoryPanel';
+import { MergeScreen } from './MergeScreen';
 import { ImportReportPanel } from './ImportReportPanel';
 import { SaveVersionDialog } from './SaveVersionDialog';
 import { ScenarioMenu } from './ScenarioMenu';
@@ -99,8 +100,13 @@ export function Editor({ workbookId }: { workbookId: string }) {
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   /** A switch or "open version" waiting on the unsaved-changes question. */
   const [switchPrompt, setSwitchPrompt] = useState<
-    { kind: 'switch'; name: string } | { kind: 'view'; hash: string } | null
+    | { kind: 'switch'; name: string }
+    | { kind: 'view'; hash: string }
+    | { kind: 'merge'; name: string }
+    | null
   >(null);
+  /** The scenario being merged into the current one, while the merge screen is open. */
+  const [merging, setMerging] = useState<string | null>(null);
   /** The side panel: version history or compare. Only one is open at a time. */
   const [panel, setPanel] = useState<'history' | 'compare' | null>(null);
   const [compareBase, setCompareBase] = useState<CompareBase>({ kind: 'saved' });
@@ -530,7 +536,20 @@ export function Editor({ workbookId }: { workbookId: string }) {
   ) =>
     pending.kind === 'switch'
       ? void switchTo(pending.name, options)
-      : void viewVersion(pending.hash, options);
+      : pending.kind === 'view'
+        ? void viewVersion(pending.hash, options)
+        : options.discard
+          ? void apply(() => engine.discardChanges(), afterSwitch).then(
+              (r) => r && setMerging(pending.name),
+            )
+          : setMerging(pending.name);
+
+  /** Merging needs everything saved as a version first. */
+  const startMerge = (name: string) => {
+    setNotice(null);
+    if (state?.dirty) setSwitchPrompt({ kind: 'merge', name });
+    else setMerging(name);
+  };
 
   const createScenario = async (name: string): Promise<boolean> => {
     const result = await apply(() => engine.createBranch(name), afterSwitch);
@@ -653,6 +672,7 @@ export function Editor({ workbookId }: { workbookId: string }) {
           onCreate={createScenario}
           onRename={renameScenario}
           onDelete={(name) => setDeleteScenario({ name, unmerged: false })}
+          onMerge={startMerge}
         />
         <div className="ml-auto flex items-center gap-2">
           <button
@@ -716,42 +736,63 @@ export function Editor({ workbookId }: { workbookId: string }) {
         />
       )}
 
-      <Toolbar
-        canUndo={state.canUndo}
-        canRedo={state.canRedo}
-        readOnly={readOnly}
-        rowsLabel={selRows > 1 ? `${selRows} rows` : 'row'}
-        colsLabel={selCols > 1 ? `${selCols} columns` : 'column'}
-        frozen={frozen}
-        freezeAtCursor={{ rows: selection.active.row, cols: selection.active.col }}
-        onAction={onToolbar}
-        onFormat={(format) => void apply(() => engine.formatCells(sheetId, area, format))}
-        onFreeze={setFreeze}
-      />
+      {!merging && (
+        <Toolbar
+          canUndo={state.canUndo}
+          canRedo={state.canRedo}
+          readOnly={readOnly}
+          rowsLabel={selRows > 1 ? `${selRows} rows` : 'row'}
+          colsLabel={selCols > 1 ? `${selCols} columns` : 'column'}
+          frozen={frozen}
+          freezeAtCursor={{ rows: selection.active.row, cols: selection.active.col }}
+          onAction={onToolbar}
+          onFormat={(format) => void apply(() => engine.formatCells(sheetId, area, format))}
+          onFreeze={setFreeze}
+        />
+      )}
 
-      <FormulaBar
-        address={areaLabel(area)}
-        input={activeCell?.input ?? ''}
-        editingText={editing ? editing.text : null}
-        readOnly={readOnly}
-        error={formulaError}
-        onGoTo={(pos) => {
-          const clamped = {
-            row: Math.min(pos.row, bounds.rows - 1),
-            col: Math.min(pos.col, bounds.cols - 1),
-          };
-          setSelection(selectionAt(clamped));
-          grid.current?.focus();
-        }}
-        onStartEdit={(text) => startEdit(text, 'bar')}
-        onEditTextChange={(text) =>
-          setEditing((e) => (e ? { ...e, text } : { pos: selection.active, text, source: 'bar' }))
-        }
-        onCommit={() => void commitEdit({ key: 'Enter', shift: false })}
-        onCancel={cancelEdit}
-      />
+      {!merging && (
+        <FormulaBar
+          address={areaLabel(area)}
+          input={activeCell?.input ?? ''}
+          editingText={editing ? editing.text : null}
+          readOnly={readOnly}
+          error={formulaError}
+          onGoTo={(pos) => {
+            const clamped = {
+              row: Math.min(pos.row, bounds.rows - 1),
+              col: Math.min(pos.col, bounds.cols - 1),
+            };
+            setSelection(selectionAt(clamped));
+            grid.current?.focus();
+          }}
+          onStartEdit={(text) => startEdit(text, 'bar')}
+          onEditTextChange={(text) =>
+            setEditing((e) => (e ? { ...e, text } : { pos: selection.active, text, source: 'bar' }))
+          }
+          onCommit={() => void commitEdit({ key: 'Enter', shift: false })}
+          onCancel={cancelEdit}
+        />
+      )}
 
-      <div className="flex min-h-0 flex-1">
+      {merging && (
+        <MergeScreen
+          state={state}
+          theirs={merging}
+          onCancel={() => {
+            setMerging(null);
+            grid.current?.focus();
+          }}
+          onMerged={(next, summary) => {
+            setMerging(null);
+            setState(next);
+            afterSwitch(next);
+            void reload(next);
+            setNotice(summary);
+          }}
+        />
+      )}
+      <div className="flex min-h-0 flex-1" hidden={merging !== null}>
         <div className="min-w-0 flex-1">
           <Grid
             ref={grid}
@@ -802,20 +843,22 @@ export function Editor({ workbookId }: { workbookId: string }) {
         )}
       </div>
 
-      <SheetTabs
-        sheets={state.sheets}
-        activeId={sheetId}
-        readOnly={readOnly}
-        onSelect={setSheetId}
-        onAdd={() =>
-          void apply(
-            () => engine.addSheet(),
-            (next) => setSheetId(next.sheets[next.sheets.length - 1]!.id),
-          )
-        }
-        onRename={(id, name) => void apply(() => engine.renameSheet(id, name))}
-        onDelete={(id) => setConfirmDelete(id)}
-      />
+      {!merging && (
+        <SheetTabs
+          sheets={state.sheets}
+          activeId={sheetId}
+          readOnly={readOnly}
+          onSelect={setSheetId}
+          onAdd={() =>
+            void apply(
+              () => engine.addSheet(),
+              (next) => setSheetId(next.sheets[next.sheets.length - 1]!.id),
+            )
+          }
+          onRename={(id, name) => void apply(() => engine.renameSheet(id, name))}
+          onDelete={(id) => setConfirmDelete(id)}
+        />
+      )}
 
       <footer
         className="flex flex-wrap items-center gap-4 border-t px-3 py-1 text-sm"
@@ -879,7 +922,12 @@ export function Editor({ workbookId }: { workbookId: string }) {
         title="You have unsaved changes"
         confirmLabel="Save version first"
         secondary={{
-          label: switchPrompt?.kind === 'view' ? 'Discard and open' : 'Discard and switch',
+          label:
+            switchPrompt?.kind === 'view'
+              ? 'Discard and open'
+              : switchPrompt?.kind === 'merge'
+                ? 'Discard and merge'
+                : 'Discard and switch',
           danger: true,
           onClick: () => {
             const pending = switchPrompt;
@@ -896,6 +944,10 @@ export function Editor({ workbookId }: { workbookId: string }) {
       >
         {switchPrompt?.kind === 'view' ? (
           <>Opening an old version replaces what is on screen.</>
+        ) : switchPrompt?.kind === 'merge' ? (
+          <>
+            Merging <strong>{switchPrompt.name}</strong> works on saved versions only.
+          </>
         ) : (
           <>
             Switching to the scenario <strong>{switchPrompt?.name}</strong> replaces what is on

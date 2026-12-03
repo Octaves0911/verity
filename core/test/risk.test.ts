@@ -76,7 +76,10 @@ describe('detectRisks', () => {
     const base = m.with('Plan', { C1: 120 });
     const flip = assessChange(m.store, base, m.with('Plan', { A4: 140 }, base)).risks;
     expect(flagAt(m, flip, 'C2')).toEqual(['sign-flip']);
-    expect(flip.find((f) => f.rule === 'sign-flip')!.message).toContain('positive to negative');
+    expect(flip.find((f) => f.rule === 'sign-flip')).toMatchObject({ severity: 'warning', message: expect.stringContaining('positive to negative') });
+    // The way back up is a note, not a warning.
+    const back = assessChange(m.store, m.with('Plan', { A4: 140 }, base), base).risks;
+    expect(back.find((f) => f.rule === 'sign-flip')).toMatchObject({ severity: 'info', message: expect.stringContaining('negative to positive') });
     // Edited cells themselves are not flagged for size.
     expect(flagAt(m, risks, 'A4')).toEqual([]);
   });

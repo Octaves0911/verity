@@ -9,6 +9,8 @@ export interface ScenarioMenuProps {
   onCreate(name: string): Promise<boolean>;
   onRename(from: string, to: string): Promise<boolean>;
   onDelete(name: string): void;
+  /** Merge that scenario into the current one. */
+  onMerge(name: string): void;
 }
 
 function compared(ahead: number, behind: number, base: string): string {
@@ -23,7 +25,14 @@ function compared(ahead: number, behind: number, base: string): string {
  * "Scenario (branch)" picker: shows every scenario with how far it is from the main one, and lets
  * you switch, create, rename and delete them.
  */
-export function ScenarioMenu({ state, onSwitch, onCreate, onRename, onDelete }: ScenarioMenuProps) {
+export function ScenarioMenu({
+  state,
+  onSwitch,
+  onCreate,
+  onRename,
+  onDelete,
+  onMerge,
+}: ScenarioMenuProps) {
   const [open, setOpen] = useState(false);
   const [newName, setNewName] = useState('');
   const [renaming, setRenaming] = useState<{ from: string; to: string } | null>(null);
@@ -151,6 +160,20 @@ export function ScenarioMenu({ state, onSwitch, onCreate, onRename, onDelete }: 
                         }}
                       >
                         Switch
+                      </button>
+                    )}
+                    {!b.isCurrent && current && (
+                      <button
+                        type="button"
+                        className="btn"
+                        aria-label={`Merge ${b.name} into ${current}`}
+                        title={`Bring ${b.name}'s changes into ${current}`}
+                        onClick={() => {
+                          setOpen(false);
+                          onMerge(b.name);
+                        }}
+                      >
+                        Merge in
                       </button>
                     )}
                     <button

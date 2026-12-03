@@ -90,11 +90,12 @@ import {
   type VerityDatabase,
 } from './persist';
 import { buildCompare } from './compare';
+import { previewMerge as previewMergeView, type MergeChoices } from './merge-view';
 import { summarizeChanges } from './summary';
 
 export class ServiceError extends Error {
   constructor(
-    public readonly code: 'NO_WORKBOOK_OPEN' | 'INVALID_INPUT',
+    public readonly code: 'NO_WORKBOOK_OPEN' | 'INVALID_INPUT' | 'UNRESOLVED_CONFLICTS',
     message: string,
   ) {
     super(message);
@@ -878,6 +879,34 @@ export class EngineService implements AsyncEngine {
         },
       ),
     );
+  }
+
+  previewMerge(branch: string, choices: MergeChoices = {}) {
+    return this.run(() => previewMergeView(this.open().repo, branch, choices).preview);
+  }
+
+  completeMerge(branch: string, options: { choices?: MergeChoices; message?: string }) {
+    return this.run(() => {
+      const wb = this.open();
+      const { preview, resolutions } = previewMergeView(wb.repo, branch, options.choices ?? {});
+      if (preview.unresolved > 0) {
+        throw new ServiceError(
+          'UNRESOLVED_CONFLICTS',
+          `${preview.unresolved} conflict(s) still need a decision`,
+        );
+      }
+      const message = options.message?.trim() || undefined;
+      return this.durable((w) =>
+        mergeCore(w.repo, branch, {
+          author: this.author,
+          resolutions,
+          ...(message ? { message } : {}),
+        }),
+      ).then((outcome) => {
+        if (outcome.status !== 'conflicts') this.resetUndo();
+        return { outcome: outcome as MergeView, state: this.state() };
+      });
+    });
   }
 
   planRevert(commit: Hash, options: { resolutions?: Resolutions } = {}) {

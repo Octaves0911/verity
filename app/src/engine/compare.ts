@@ -1,6 +1,10 @@
 import {
   assessChange,
   buildDependencyGraph,
+  getCellHash,
+  getSnapshot,
+  getTyped,
+  loadSheet,
   cellInputText,
   createFormulaContext,
   formatValue,
@@ -146,6 +150,20 @@ export function buildCompare(store: ObjectStore, before: Hash, after: Hash): Com
       (x, y) => (x.row ?? Infinity) - (y.row ?? Infinity) || (x.col ?? 0) - (y.col ?? 0),
     );
 
+  // The number format of a cell in a snapshot, so values read the way the grid shows them.
+  const formatIn = (snapshot: Hash) => {
+    const snap = getSnapshot(store, snapshot);
+    return (sheetId: string, rowId: string, colId: string): string | undefined => {
+      const sheetHash = snap.sheets[sheetId];
+      if (sheetHash === undefined) return undefined;
+      const hash = getCellHash(store, loadSheet(store, sheetHash).buckets, rowId, colId);
+      return hash === undefined ? undefined : getTyped(store, hash, 'cell').format;
+    };
+  };
+  const formatBefore = formatIn(before);
+  const formatAfter = formatIn(after);
+  const showCalc = (v: CalcValue, format: string | undefined) => (isCalcError(v) ? v.error : formatValue(v, format));
+
   // Key results: calculated cells that no other formula uses.
   const graph = a.semantic.changes.some((c) => !c.edited)
     ? buildDependencyGraph(store, after)
@@ -163,8 +181,8 @@ export function buildCompare(store: ObjectStore, before: Hash, after: Hash): Com
     view.impacted.push({
       kind: 'impacted',
       ...pos,
-      before: isCalcError(change.before) ? change.before.error : formatValue(change.before),
-      after: isCalcError(change.after) ? change.after.error : formatValue(change.after),
+      before: showCalc(change.before, formatBefore(change.sheetId, change.rowId, change.colId)),
+      after: showCalc(change.after, formatAfter(change.sheetId, change.rowId, change.colId)),
       delta: change.delta,
       percent: change.percent,
       depth: change.depth,

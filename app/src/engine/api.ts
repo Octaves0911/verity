@@ -13,6 +13,15 @@ import type {
 } from '@verity/core';
 
 export type { ChangeSummary, SheetChangeSummary } from './summary';
+export type {
+  ConflictOption,
+  ConflictSide,
+  ConflictView,
+  MergeChoice,
+  MergeChoices,
+  MergePreview,
+} from './merge-view';
+import type { MergeChoices, MergePreview } from './merge-view';
 import type { ChangeSummary } from './summary';
 
 /** The report shown after importing a file (see core's ImportReport). */
@@ -284,6 +293,13 @@ export interface EngineApi {
     branch: string,
     options?: { message?: string; resolutions?: Resolutions },
   ): { outcome: MergeView; state: WorkbookState };
+  /** The conflict editor's view of merging `branch` into the current scenario, with the choices so far. */
+  previewMerge(branch: string, choices?: MergeChoices): MergePreview;
+  /** Merges with the conflict editor's choices. Fails with UNRESOLVED_CONFLICTS if any are left. */
+  completeMerge(
+    branch: string,
+    options: { choices?: MergeChoices; message?: string },
+  ): { outcome: MergeView; state: WorkbookState };
   planRevert(commit: Hash, options?: { resolutions?: Resolutions }): RevertPlanView;
   revert(
     commit: Hash,
@@ -338,6 +354,8 @@ export const ENGINE_METHODS = [
   'compare',
   'planMerge',
   'mergeBranch',
+  'previewMerge',
+  'completeMerge',
   'planRevert',
   'revert',
   'exportFile',
