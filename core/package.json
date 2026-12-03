@@ -17,7 +17,8 @@
     "demo:merge": "vite-node scripts/demo-merge.ts",
     "demo:revert": "vite-node scripts/demo-revert.ts",
     "demo:io": "vite-node scripts/demo-io.ts",
-    "samples": "vite-node scripts/build-samples.ts"
+    "samples": "vite-node scripts/build-samples.ts",
+    "perf": "VERITY_PERF=1 vitest --run test/perf.test.ts"
   },
   "devDependencies": {
     "fast-check": "^3.23.0",

@@ -23,6 +23,26 @@ export default tseslint.config(
     },
   },
   {
+    // UI code runs on the main thread and is pre-rendered on the server: importing the engine's
+    // values there bundles HyperFormula into the page (and broke server rendering once). Types are
+    // fine; everything else goes through the worker (see .kiro/steering/app-architecture.md).
+    files: ['app/src/{components,lib,ai,app}/**/*.{ts,tsx}', 'app/src/engine/{client,api}.ts'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: '@verity/core',
+              message: 'Only type imports in UI code; call the engine through getEngine().',
+              allowTypeImports: true,
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ['core/src/**/*.ts'],
     rules: {
       // The engine must stay free of UI and AI dependencies (see .kiro/steering/data-model.md).

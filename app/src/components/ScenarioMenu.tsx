@@ -91,6 +91,7 @@ export function ScenarioMenu({
         aria-expanded={open}
         aria-controls="scenario-panel"
         data-testid="scenario"
+        data-tour="scenario"
         onClick={() => setOpen(!open)}
       >
         {current ? (

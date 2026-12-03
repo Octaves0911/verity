@@ -244,7 +244,6 @@ export function HistoryPanel({
                       id={`version-${item.hash}`}
                       type="button"
                       aria-pressed={selected === item.hash}
-                      aria-label={`${item.message}, by ${item.author.name}, ${relativeTime(item.timestamp)}${merge ? ', merge' : ''}${tips.length ? `, latest on ${tips.join(' and ')}` : ''}${isHead ? ', open now' : ''}`}
                       className="flex h-full w-full flex-col justify-center gap-0.5 pr-3 text-left"
                       style={{
                         paddingLeft: graphWidth + 4,
@@ -271,8 +270,13 @@ export function HistoryPanel({
                         style={{ color: 'var(--muted)' }}
                       >
                         <span title={new Date(item.timestamp).toLocaleString()}>
-                          {item.author.name} · {relativeTime(item.timestamp)}
+                          <span className="sr-only">, by </span>
+                          {item.author.name}
+                          <span aria-hidden="true"> · </span>
+                          <span className="sr-only">, </span>
+                          {relativeTime(item.timestamp)}
                         </span>
+                        {tips.length > 0 && <span className="sr-only">, latest on</span>}
                         {tips.map((name) => (
                           <span
                             key={name}

@@ -38,7 +38,12 @@ export function SheetTabs({
       className="flex items-center gap-1 border-t px-2 py-1"
       style={{ borderColor: 'var(--line)', background: 'var(--paper)' }}
     >
-      <div role="tablist" aria-label="Sheets" className="flex flex-wrap items-center gap-1">
+      <div
+        role="tablist"
+        aria-label="Sheets"
+        data-tour="sheets"
+        className="flex flex-wrap items-center gap-1"
+      >
         {sheets.map((sheet, index) => {
           const active = sheet.id === activeId;
           if (renaming?.id === sheet.id) {

@@ -25,6 +25,7 @@ import { MergeScreen } from './MergeScreen';
 import { RevertScreen } from './RevertScreen';
 import { ProposalsScreen } from './ProposalsScreen';
 import { AiSettingsDialog } from './AiSettingsDialog';
+import { GuidedTour } from './GuidedTour';
 import { ScenarioCompareScreen } from './ScenarioCompareScreen';
 import { ImportReportPanel } from './ImportReportPanel';
 import { SaveVersionDialog } from './SaveVersionDialog';
@@ -787,6 +788,7 @@ export function Editor({ workbookId }: { workbookId: string }) {
             className="btn"
             aria-expanded={panel === 'compare'}
             aria-controls="compare-panel"
+            data-tour="compare"
             onClick={() => setPanel(panel === 'compare' ? null : 'compare')}
           >
             Compare (diff)
@@ -813,12 +815,15 @@ export function Editor({ workbookId }: { workbookId: string }) {
             className="btn btn-primary"
             disabled={!state.dirty || readOnly}
             title="Save version (Ctrl/⌘+S)"
+            data-tour="save"
             onClick={() => setSaving({})}
           >
             Save version (commit)
           </button>
         </div>
       </header>
+
+      <GuidedTour enabled={state.name.endsWith('(sample)')} />
 
       {readOnly && (
         <div

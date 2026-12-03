@@ -88,13 +88,11 @@ function formulaArb(sheets: SheetData[], current: SheetData): fc.Arbitrary<Formu
       fc
         .tuple(tie('node'), tie('node'), tie('node'))
         .map(([a, b, c]): FormulaNode => ({ t: 'call', name: 'IF', args: [a, b, c] })),
-      fc
-        .tuple(tie('node'), fc.integer({ min: 0, max: 3 }))
-        .map(([a, d]): FormulaNode => ({
-          t: 'call',
-          name: 'ROUND',
-          args: [a, { t: 'num', v: d }],
-        })),
+      fc.tuple(tie('node'), fc.integer({ min: 0, max: 3 })).map(([a, d]): FormulaNode => ({
+        t: 'call',
+        name: 'ROUND',
+        args: [a, { t: 'num', v: d }],
+      })),
     ),
   })).node;
 }

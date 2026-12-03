@@ -286,3 +286,9 @@ body {
   font-weight: 700;
   font-size: 0.75rem;
 }
+
+/* The control the guided tour is talking about. */
+[data-tour-active='true'] {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}

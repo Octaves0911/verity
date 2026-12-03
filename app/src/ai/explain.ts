@@ -1,4 +1,3 @@
-import { canonicalize, sha256Hex } from '@verity/core';
 import type { CompareView } from '@/engine/api';
 import {
   factStrings,
@@ -90,7 +89,9 @@ export async function explain(
     return template(task, facts, 'AI is not set up on this server.');
 
   const sent = options.redact ? redactFacts(facts) : { facts, values: new Map<string, string>() };
-  const key = sha256Hex(canonicalize({ task, facts: sent.facts }));
+  // The facts are built in a fixed order, so their JSON identifies the diff. (No hashing here:
+  // importing @verity/core into the page would pull the whole engine onto the main thread.)
+  const key = JSON.stringify({ task, facts: sent.facts });
   const hit = cache.get(key);
   if (hit) return hit;
 
