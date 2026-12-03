@@ -94,6 +94,7 @@ import {
 import { buildCompare } from './compare';
 import { previewMerge as previewMergeView, type MergeChoices } from './merge-view';
 import { previewRevert as previewRevertView } from './revert-view';
+import { compareScenarios as compareScenariosCore, type OutputPick } from './scenario-compare';
 import { summarizeChanges } from './summary';
 
 export class ServiceError extends Error {
@@ -959,6 +960,17 @@ export class EngineService implements AsyncEngine {
       if (!kept) out.push({ name, tip: entry.from, deletedAt: entry.timestamp });
     }
     return out;
+  }
+
+  compareScenarios(names: string[], picks?: OutputPick[]) {
+    return this.run(() => {
+      try {
+        return compareScenariosCore(this.open().repo, names, picks);
+      } catch (error) {
+        if (error instanceof ServiceError || (error as { code?: string }).code) throw error;
+        throw new ServiceError('INVALID_INPUT', (error as Error).message);
+      }
+    });
   }
 
   recoverable() {

@@ -23,6 +23,7 @@ import type { GridDiffMark } from './Grid';
 import { HistoryPanel } from './HistoryPanel';
 import { MergeScreen } from './MergeScreen';
 import { RevertScreen } from './RevertScreen';
+import { ScenarioCompareScreen } from './ScenarioCompareScreen';
 import { ImportReportPanel } from './ImportReportPanel';
 import { SaveVersionDialog } from './SaveVersionDialog';
 import { ScenarioMenu } from './ScenarioMenu';
@@ -111,6 +112,8 @@ export function Editor({ workbookId }: { workbookId: string }) {
   const [merging, setMerging] = useState<string | null>(null);
   /** The version being undone, while the undo screen is open. */
   const [reverting, setReverting] = useState<string | null>(null);
+  /** Whether the "compare scenarios" screen is open. */
+  const [comparingScenarios, setComparingScenarios] = useState(false);
   /** The side panel: version history or compare. Only one is open at a time. */
   const [panel, setPanel] = useState<'history' | 'compare' | null>(null);
   const [compareBase, setCompareBase] = useState<CompareBase>({ kind: 'saved' });
@@ -562,6 +565,7 @@ export function Editor({ workbookId }: { workbookId: string }) {
   const startUndo = (hash: string) => {
     setNotice(null);
     setPanel(null);
+    setComparingScenarios(false);
     if (state?.dirty) setSwitchPrompt({ kind: 'revert', hash });
     else setReverting(hash);
   };
@@ -584,6 +588,7 @@ export function Editor({ workbookId }: { workbookId: string }) {
   /** Merging needs everything saved as a version first. */
   const startMerge = (name: string) => {
     setNotice(null);
+    setComparingScenarios(false);
     if (state?.dirty) setSwitchPrompt({ kind: 'merge', name });
     else setMerging(name);
   };
@@ -717,6 +722,15 @@ export function Editor({ workbookId }: { workbookId: string }) {
           <button
             type="button"
             className="btn"
+            aria-pressed={comparingScenarios}
+            disabled={merging !== null || reverting !== null}
+            onClick={() => setComparingScenarios(!comparingScenarios)}
+          >
+            Compare scenarios
+          </button>
+          <button
+            type="button"
+            className="btn"
             aria-expanded={panel === 'compare'}
             aria-controls="compare-panel"
             onClick={() => setPanel(panel === 'compare' ? null : 'compare')}
@@ -775,7 +789,7 @@ export function Editor({ workbookId }: { workbookId: string }) {
         />
       )}
 
-      {!merging && !reverting && (
+      {!merging && !reverting && !comparingScenarios && (
         <Toolbar
           canUndo={state.canUndo}
           canRedo={state.canRedo}
@@ -790,7 +804,7 @@ export function Editor({ workbookId }: { workbookId: string }) {
         />
       )}
 
-      {!merging && !reverting && (
+      {!merging && !reverting && !comparingScenarios && (
         <FormulaBar
           address={areaLabel(area)}
           input={activeCell?.input ?? ''}
@@ -814,6 +828,16 @@ export function Editor({ workbookId }: { workbookId: string }) {
         />
       )}
 
+      {comparingScenarios && !merging && !reverting && (
+        <ScenarioCompareScreen
+          state={state}
+          sheetId={sheetId}
+          onClose={() => {
+            setComparingScenarios(false);
+            grid.current?.focus();
+          }}
+        />
+      )}
       {reverting && (
         <RevertScreen
           state={state}
@@ -848,7 +872,10 @@ export function Editor({ workbookId }: { workbookId: string }) {
           }}
         />
       )}
-      <div className="flex min-h-0 flex-1" hidden={merging !== null || reverting !== null}>
+      <div
+        className="flex min-h-0 flex-1"
+        hidden={merging !== null || reverting !== null || comparingScenarios}
+      >
         <div className="min-w-0 flex-1">
           <Grid
             ref={grid}
@@ -900,7 +927,7 @@ export function Editor({ workbookId }: { workbookId: string }) {
         )}
       </div>
 
-      {!merging && !reverting && (
+      {!merging && !reverting && !comparingScenarios && (
         <SheetTabs
           sheets={state.sheets}
           activeId={sheetId}

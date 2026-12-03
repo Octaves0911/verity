@@ -23,6 +23,8 @@ export type {
 } from './merge-view';
 import type { MergeChoices, MergePreview } from './merge-view';
 export type { RevertPreview } from './revert-view';
+export type { OutputPick, ScenarioComparison, ScenarioOutput } from './scenario-compare';
+import type { OutputPick, ScenarioComparison } from './scenario-compare';
 import type { RevertPreview } from './revert-view';
 
 /** Work that can be brought back (kept for 30 days). */
@@ -324,6 +326,11 @@ export interface EngineApi {
     options: { choices?: MergeChoices; message?: string },
   ): { outcome: RevertView; state: WorkbookState };
   recoverable(): Recoverable;
+  /**
+   * Chosen cells (or, without picks, the key results) side by side in 2 to 4 scenarios.
+   * The current scenario includes unsaved changes.
+   */
+  compareScenarios(names: string[], picks?: OutputPick[]): ScenarioComparison;
   /** Brings back a deleted scenario, under its old name or `as`. */
   restoreScenario(name: string, as?: string): WorkbookState;
   /** Brings discarded changes back into the working tree, on top of what is there now. */
@@ -388,6 +395,7 @@ export const ENGINE_METHODS = [
   'previewRevert',
   'completeRevert',
   'recoverable',
+  'compareScenarios',
   'restoreScenario',
   'recoverDiscarded',
   'revert',
