@@ -4,7 +4,13 @@ import { useState } from 'react';
 import type { ImportReportView } from '@/engine/api';
 
 /** Shown after an import: what came through, and anything that could not come through exactly. */
-export function ImportReportPanel({ report, onDismiss }: { report: ImportReportView; onDismiss(): void }) {
+export function ImportReportPanel({
+  report,
+  onDismiss,
+}: {
+  report: ImportReportView;
+  onDismiss(): void;
+}) {
   const [open, setOpen] = useState(false);
   const warnings = report.issues.filter((i) => i.severity === 'warning').length;
   const total = Object.values(report.issueCounts).reduce((a, b) => a + (b ?? 0), 0);
@@ -17,7 +23,10 @@ export function ImportReportPanel({ report, onDismiss }: { report: ImportReportV
     <section
       aria-label="Import report"
       className="flex flex-col gap-2 border-b px-3 py-2 text-sm"
-      style={{ borderColor: 'var(--line)', background: total ? 'var(--accent-soft)' : 'var(--paper)' }}
+      style={{
+        borderColor: 'var(--line)',
+        background: total ? 'var(--accent-soft)' : 'var(--paper)',
+      }}
       data-testid="import-report"
     >
       <div className="flex flex-wrap items-center gap-3">

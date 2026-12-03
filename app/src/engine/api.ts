@@ -119,10 +119,74 @@ export interface CommitDetail {
   isHead: boolean;
 }
 
+/** How a cell differs between the two versions being compared. Each kind has its own colour and symbol. */
+export type DiffKind = 'added' | 'removed' | 'changed' | 'impacted';
+
+export interface DiffCellView {
+  kind: DiffKind;
+  /** Position in the newer version, or null when the cell's row or column is gone there. */
+  row: number | null;
+  col: number | null;
+  /** A1 address in the newer version (or in the older one, marked "deleted", if it is gone). */
+  address: string;
+  /** Values as shown in the grid. */
+  before: string;
+  after: string;
+  /** What was typed: formula text or value. Only for edited cells. */
+  beforeInput?: string;
+  afterInput?: string;
+  /** For edited cells: whether a formula was added, removed (typed over) or edited. */
+  formula?: 'none' | 'added' | 'removed' | 'edited';
+  /** Numeric change of the calculated value, and as a fraction of the old value. */
+  delta: number | null;
+  percent: number | null;
+  /** Formula hops from the nearest edit (impacted cells only). */
+  depth: number | null;
+  /** A final result: no other formula uses this cell (for example the runway in months). */
+  isOutput?: boolean;
+}
+
+export interface DiffSheetView {
+  sheetId: string;
+  name: string;
+  status: 'added' | 'removed' | 'changed';
+  renamedFrom: string | null;
+  rowsInserted: number;
+  rowsDeleted: number;
+  rowsMoved: number;
+  colsInserted: number;
+  colsDeleted: number;
+  colsMoved: number;
+  /** Cells that were edited, in sheet order. */
+  edited: DiffCellView[];
+  /** Calculated cells whose value moved because of the edits, biggest change first. */
+  impacted: DiffCellView[];
+}
+
+export interface RiskView {
+  id: string;
+  rule: string;
+  severity: 'warning' | 'info';
+  sheetId: string;
+  sheetName: string;
+  row: number | null;
+  col: number | null;
+  address: string;
+  message: string;
+}
+
+export interface CompareView {
+  sheets: DiffSheetView[];
+  risks: RiskView[];
+  counts: { edited: number; impacted: number; sheetsChanged: number; namedRanges: number };
+  /** Long lists are cut to this many cells per sheet; the counts are complete. */
+  truncated: boolean;
+  /** Cells left out because they depend on NOW(), TODAY() or RAND(). */
+  volatileSkipped: number;
+}
+
 export type VersionRef =
-  | { kind: 'working' }
-  | { kind: 'commit'; hash: Hash }
-  | { kind: 'branch'; name: string };
+  { kind: 'working' } | { kind: 'commit'; hash: Hash } | { kind: 'branch'; name: string };
 
 export type MergeView =
   | { status: 'up-to-date' }
@@ -183,7 +247,12 @@ export interface EngineApi {
    * If the target is a whole multiple of the source size, the source is repeated to fill it (this
    * is also how fill-down works). With `cut`, the source cells are cleared afterwards.
    */
-  copyCells(sheetId: string, source: CellWindow, target: CellWindow, options?: { cut?: boolean }): WorkbookState;
+  copyCells(
+    sheetId: string,
+    source: CellWindow,
+    target: CellWindow,
+    options?: { cut?: boolean },
+  ): WorkbookState;
   clearCells(sheetId: string, area: CellWindow): WorkbookState;
   /** Sets the number format (for example "#,##0" or "0%") of every non-empty cell in the area; null resets it. */
   formatCells(sheetId: string, area: CellWindow, format: string | null): WorkbookState;
@@ -208,12 +277,23 @@ export interface EngineApi {
 
   diff(from: VersionRef, to: VersionRef): WorkbookDiff;
   semanticDiff(from: VersionRef, to: VersionRef): SemanticDiff;
+  /** A review of the change from `from` to `to`: edited and impacted cells, structure changes and risks. */
+  compare(from: VersionRef, to: VersionRef): CompareView;
   planMerge(branch: string, resolutions?: Resolutions): MergePlanView;
-  mergeBranch(branch: string, options?: { message?: string; resolutions?: Resolutions }): { outcome: MergeView; state: WorkbookState };
+  mergeBranch(
+    branch: string,
+    options?: { message?: string; resolutions?: Resolutions },
+  ): { outcome: MergeView; state: WorkbookState };
   planRevert(commit: Hash, options?: { resolutions?: Resolutions }): RevertPlanView;
-  revert(commit: Hash, options?: { resolutions?: Resolutions; message?: string }): { outcome: RevertView; state: WorkbookState };
+  revert(
+    commit: Hash,
+    options?: { resolutions?: Resolutions; message?: string },
+  ): { outcome: RevertView; state: WorkbookState };
 
-  exportFile(format: 'xlsx' | 'csv', version?: VersionRef): { fileName: string; bytes: Uint8Array; report: ExportReport | null };
+  exportFile(
+    format: 'xlsx' | 'csv',
+    version?: VersionRef,
+  ): { fileName: string; bytes: Uint8Array; report: ExportReport | null };
   /** Makes sure everything is written to storage. Edits are already saved as they happen. */
   flush(): WorkbookState | null;
   verifyIntegrity(): { ok: boolean; checkedObjects: number; problems: IntegrityProblem[] };
@@ -255,6 +335,7 @@ export const ENGINE_METHODS = [
   'commitDetail',
   'diff',
   'semanticDiff',
+  'compare',
   'planMerge',
   'mergeBranch',
   'planRevert',
@@ -271,5 +352,7 @@ void allMethodsListed;
 
 /** An engine call as seen from the UI: same arguments, result wrapped in a promise. */
 export type AsyncEngine = {
-  [K in keyof EngineApi]: (...args: Parameters<EngineApi[K]>) => Promise<Awaited<ReturnType<EngineApi[K]>>>;
+  [K in keyof EngineApi]: (
+    ...args: Parameters<EngineApi[K]>
+  ) => Promise<Awaited<ReturnType<EngineApi[K]>>>;
 };

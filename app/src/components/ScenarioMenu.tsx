@@ -35,7 +35,8 @@ export function ScenarioMenu({ state, onSwitch, onCreate, onRename, onDelete }: 
   useEffect(() => {
     if (!open) return;
     const onPointer = (e: PointerEvent) => {
-      if (!panel.current?.contains(e.target as Node) && !button.current?.contains(e.target as Node)) setOpen(false);
+      if (!panel.current?.contains(e.target as Node) && !button.current?.contains(e.target as Node))
+        setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -81,17 +82,24 @@ export function ScenarioMenu({ state, onSwitch, onCreate, onRename, onDelete }: 
           style={{ background: 'var(--surface)', borderColor: 'var(--line-strong)' }}
         >
           <p className="text-xs" style={{ color: 'var(--muted)' }}>
-            A scenario (branch) is a separate line of versions. Try an idea without touching {base}, then compare or merge it.
+            A scenario (branch) is a separate line of versions. Try an idea without touching {base},
+            then compare or merge it.
           </p>
           <ul className="space-y-1" aria-label="All scenarios">
             {state.branches.map((b) => (
-              <li key={b.name} className="flex items-center gap-2 rounded px-2 py-1" style={{ background: b.isCurrent ? 'var(--selection)' : undefined }}>
+              <li
+                key={b.name}
+                className="flex items-center gap-2 rounded px-2 py-1"
+                style={{ background: b.isCurrent ? 'var(--selection)' : undefined }}
+              >
                 {renaming?.from === b.name ? (
                   <form
                     className="flex flex-1 items-center gap-2"
                     onSubmit={(e) => {
                       e.preventDefault();
-                      void onRename(renaming.from, renaming.to).then((ok) => ok && setRenaming(null));
+                      void onRename(renaming.from, renaming.to).then(
+                        (ok) => ok && setRenaming(null),
+                      );
                     }}
                   >
                     <label className="sr-only" htmlFor="rename-scenario">
@@ -118,7 +126,10 @@ export function ScenarioMenu({ state, onSwitch, onCreate, onRename, onDelete }: 
                         {b.name}
                         {b.isCurrent && <span className="sr-only"> (current)</span>}
                         {b.isDefault && (
-                          <span className="ml-2 text-xs font-normal" style={{ color: 'var(--muted)' }}>
+                          <span
+                            className="ml-2 text-xs font-normal"
+                            style={{ color: 'var(--muted)' }}
+                          >
                             main scenario
                           </span>
                         )}
@@ -142,7 +153,12 @@ export function ScenarioMenu({ state, onSwitch, onCreate, onRename, onDelete }: 
                         Switch
                       </button>
                     )}
-                    <button type="button" className="btn" aria-label={`Rename ${b.name}`} onClick={() => setRenaming({ from: b.name, to: b.name })}>
+                    <button
+                      type="button"
+                      className="btn"
+                      aria-label={`Rename ${b.name}`}
+                      onClick={() => setRenaming({ from: b.name, to: b.name })}
+                    >
                       Rename
                     </button>
                     {!b.isCurrent && !b.isDefault && (

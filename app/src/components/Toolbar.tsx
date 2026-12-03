@@ -35,38 +35,93 @@ export interface ToolbarProps {
   freezeAtCursor: Frozen;
 }
 
-const mod = () => (typeof navigator !== 'undefined' && /Mac/.test(navigator.platform) ? '⌘' : 'Ctrl+');
+const mod = () =>
+  typeof navigator !== 'undefined' && /Mac/.test(navigator.platform) ? '⌘' : 'Ctrl+';
 
 export function Toolbar(props: ToolbarProps) {
   const { canUndo, canRedo, readOnly, frozen } = props;
-  const freezeValue = frozen.rows === 0 && frozen.cols === 0 ? 'none' : frozen.rows === 1 && frozen.cols === 0 ? 'row' : frozen.rows === 0 && frozen.cols === 1 ? 'col' : 'custom';
+  const freezeValue =
+    frozen.rows === 0 && frozen.cols === 0
+      ? 'none'
+      : frozen.rows === 1 && frozen.cols === 0
+        ? 'row'
+        : frozen.rows === 0 && frozen.cols === 1
+          ? 'col'
+          : 'custom';
 
   return (
-    <div role="toolbar" aria-label="Editing tools" className="flex flex-wrap items-center gap-2 border-b px-3 py-2" style={{ borderColor: 'var(--line)', background: 'var(--paper)' }}>
-      <button type="button" className="btn" disabled={!canUndo || readOnly} onClick={() => props.onAction('undo')} title={`Undo (${mod()}Z)`}>
+    <div
+      role="toolbar"
+      aria-label="Editing tools"
+      className="flex flex-wrap items-center gap-2 border-b px-3 py-2"
+      style={{ borderColor: 'var(--line)', background: 'var(--paper)' }}
+    >
+      <button
+        type="button"
+        className="btn"
+        disabled={!canUndo || readOnly}
+        onClick={() => props.onAction('undo')}
+        title={`Undo (${mod()}Z)`}
+      >
         Undo
       </button>
-      <button type="button" className="btn" disabled={!canRedo || readOnly} onClick={() => props.onAction('redo')} title={`Redo (${mod()}Shift+Z)`}>
+      <button
+        type="button"
+        className="btn"
+        disabled={!canRedo || readOnly}
+        onClick={() => props.onAction('redo')}
+        title={`Redo (${mod()}Shift+Z)`}
+      >
         Redo
       </button>
       <span aria-hidden className="mx-1 h-5 w-px" style={{ background: 'var(--line-strong)' }} />
-      <button type="button" className="btn" disabled={readOnly} onClick={() => props.onAction('insert-row-above')}>
+      <button
+        type="button"
+        className="btn"
+        disabled={readOnly}
+        onClick={() => props.onAction('insert-row-above')}
+      >
         Insert row above
       </button>
-      <button type="button" className="btn" disabled={readOnly} onClick={() => props.onAction('insert-row-below')}>
+      <button
+        type="button"
+        className="btn"
+        disabled={readOnly}
+        onClick={() => props.onAction('insert-row-below')}
+      >
         Insert row below
       </button>
-      <button type="button" className="btn" disabled={readOnly} onClick={() => props.onAction('delete-rows')}>
+      <button
+        type="button"
+        className="btn"
+        disabled={readOnly}
+        onClick={() => props.onAction('delete-rows')}
+      >
         Delete {props.rowsLabel}
       </button>
       <span aria-hidden className="mx-1 h-5 w-px" style={{ background: 'var(--line-strong)' }} />
-      <button type="button" className="btn" disabled={readOnly} onClick={() => props.onAction('insert-col-left')}>
+      <button
+        type="button"
+        className="btn"
+        disabled={readOnly}
+        onClick={() => props.onAction('insert-col-left')}
+      >
         Insert column left
       </button>
-      <button type="button" className="btn" disabled={readOnly} onClick={() => props.onAction('insert-col-right')}>
+      <button
+        type="button"
+        className="btn"
+        disabled={readOnly}
+        onClick={() => props.onAction('insert-col-right')}
+      >
         Insert column right
       </button>
-      <button type="button" className="btn" disabled={readOnly} onClick={() => props.onAction('delete-cols')}>
+      <button
+        type="button"
+        className="btn"
+        disabled={readOnly}
+        onClick={() => props.onAction('delete-cols')}
+      >
         Delete {props.colsLabel}
       </button>
       <span aria-hidden className="mx-1 h-5 w-px" style={{ background: 'var(--line-strong)' }} />
@@ -99,7 +154,13 @@ export function Toolbar(props: ToolbarProps) {
           onChange={(e) => {
             const v = e.target.value;
             props.onFreeze(
-              v === 'row' ? { rows: 1, cols: 0 } : v === 'col' ? { rows: 0, cols: 1 } : v === 'cursor' ? props.freezeAtCursor : { rows: 0, cols: 0 },
+              v === 'row'
+                ? { rows: 1, cols: 0 }
+                : v === 'col'
+                  ? { rows: 0, cols: 1 }
+                  : v === 'cursor'
+                    ? props.freezeAtCursor
+                    : { rows: 0, cols: 0 },
             );
           }}
         >

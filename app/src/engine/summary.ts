@@ -64,7 +64,10 @@ export function summarizeChanges(
   for (const change of diff.sheets) {
     const base: SheetChangeSummary = {
       sheetId: change.sheetId,
-      name: change.kind === 'modified' ? (layouts.find((l) => l.id === change.sheetId)?.name ?? '') : change.sheet.name,
+      name:
+        change.kind === 'modified'
+          ? (layouts.find((l) => l.id === change.sheetId)?.name ?? '')
+          : change.sheet.name,
       status: change.kind === 'modified' ? 'changed' : change.kind,
       renamedFrom: null,
       cellsChanged: 0,
@@ -107,8 +110,17 @@ export function summarizeChanges(
   sheets.sort((a, b) => a.name.localeCompare(b.name));
 
   const namedRangesChanged = diff.namedRanges.length;
-  const empty = sheets.length === 0 && namedRangesChanged === 0 && diff.settings.length === 0 && diff.sheetOrder === null;
-  return { empty, sheets, namedRangesChanged, suggestedMessage: suggest(sheets, namedRangesChanged, singleCount === 1 ? single : null, diff) };
+  const empty =
+    sheets.length === 0 &&
+    namedRangesChanged === 0 &&
+    diff.settings.length === 0 &&
+    diff.sheetOrder === null;
+  return {
+    empty,
+    sheets,
+    namedRangesChanged,
+    suggestedMessage: suggest(sheets, namedRangesChanged, singleCount === 1 ? single : null, diff),
+  };
 }
 
 function suggest(
@@ -123,10 +135,12 @@ function suggest(
   const changed = sheets.filter((s) => s.status === 'changed');
   for (const s of added) parts.push(`Add sheet ${s.name}`);
   for (const s of removed) parts.push(`Delete sheet ${s.name}`);
-  for (const s of changed) if (s.renamedFrom) parts.push(`Rename sheet ${s.renamedFrom} to ${s.name}`);
+  for (const s of changed)
+    if (s.renamedFrom) parts.push(`Rename sheet ${s.renamedFrom} to ${s.name}`);
 
   const structure: string[] = [];
-  const sum = (key: keyof SheetChangeSummary) => changed.reduce((n, s) => n + (s[key] as number), 0);
+  const sum = (key: keyof SheetChangeSummary) =>
+    changed.reduce((n, s) => n + (s[key] as number), 0);
   if (sum('rowsInserted')) structure.push(`insert ${plural(sum('rowsInserted'), 'row')}`);
   if (sum('rowsDeleted')) structure.push(`delete ${plural(sum('rowsDeleted'), 'row')}`);
   if (sum('colsInserted')) structure.push(`insert ${plural(sum('colsInserted'), 'column')}`);
@@ -134,8 +148,18 @@ function suggest(
   if (sum('rowsMoved') + sum('colsMoved')) structure.push('move rows or columns');
 
   const cells = sum('cellsChanged');
-  const where = changed.filter((s) => s.cellsChanged > 0 || s.rowsInserted + s.rowsDeleted + s.colsInserted + s.colsDeleted + s.rowsMoved + s.colsMoved > 0);
-  const place = where.length === 1 ? ` in ${where[0]!.name}` : where.length > 1 ? ` across ${where.length} sheets` : '';
+  const where = changed.filter(
+    (s) =>
+      s.cellsChanged > 0 ||
+      s.rowsInserted + s.rowsDeleted + s.colsInserted + s.colsDeleted + s.rowsMoved + s.colsMoved >
+        0,
+  );
+  const place =
+    where.length === 1
+      ? ` in ${where[0]!.name}`
+      : where.length > 1
+        ? ` across ${where.length} sheets`
+        : '';
 
   if (cells === 1 && single && structure.length === 0) {
     parts.push(

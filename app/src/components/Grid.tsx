@@ -43,6 +43,13 @@ export interface GridEditing {
   source: 'cell' | 'bar';
 }
 
+/** A change to show on a cell when comparing versions. */
+export interface GridDiffMark {
+  kind: 'added' | 'removed' | 'changed' | 'impacted';
+  /** Spoken and shown as a tooltip, e.g. "changed, was 4". */
+  description: string;
+}
+
 export interface GridProps {
   label: string;
   rowCount: number;
@@ -52,6 +59,8 @@ export interface GridProps {
   editing: GridEditing | null;
   frozen: Frozen;
   readOnly: boolean;
+  /** Change highlights, keyed "row:col". */
+  diff?: ReadonlyMap<string, GridDiffMark>;
   onSelectionChange(selection: Selection): void;
   onStartEdit(text: string | null): void;
   onEditTextChange(text: string): void;
@@ -79,7 +88,8 @@ function kindOf(cell: CellView | undefined): string {
   return 'text';
 }
 
-const range = (from: number, to: number) => (to < from ? [] : Array.from({ length: to - from + 1 }, (_, i) => from + i));
+const range = (from: number, to: number) =>
+  to < from ? [] : Array.from({ length: to - from + 1 }, (_, i) => from + i);
 
 export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, ref) {
   const {
@@ -91,6 +101,7 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, ref) 
     editing,
     frozen,
     readOnly,
+    diff,
     onSelectionChange,
     onStartEdit,
     onEditTextChange,
@@ -103,14 +114,28 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, ref) 
   const editorRef = useRef<HTMLInputElement>(null);
   const finishing = useRef(false);
   const dragging = useRef(false);
-  const [viewport, setViewport] = useState<Viewport>({ scrollTop: 0, scrollLeft: 0, width: 1200, height: 700 });
+  const [viewport, setViewport] = useState<Viewport>({
+    scrollTop: 0,
+    scrollLeft: 0,
+    width: 1200,
+    height: 700,
+  });
 
-  useImperativeHandle(ref, () => ({ focus: () => scroller.current?.focus({ preventScroll: true }) }), []);
+  useImperativeHandle(
+    ref,
+    () => ({ focus: () => scroller.current?.focus({ preventScroll: true }) }),
+    [],
+  );
 
   const measure = useCallback(() => {
     const el = scroller.current;
     if (!el) return;
-    setViewport({ scrollTop: el.scrollTop, scrollLeft: el.scrollLeft, width: el.clientWidth, height: el.clientHeight });
+    setViewport({
+      scrollTop: el.scrollTop,
+      scrollLeft: el.scrollLeft,
+      width: el.clientWidth,
+      height: el.clientHeight,
+    });
   }, []);
 
   useLayoutEffect(() => {
@@ -136,7 +161,12 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, ref) 
   useEffect(() => {
     const el = scroller.current;
     if (!el) return;
-    const vp = { scrollTop: el.scrollTop, scrollLeft: el.scrollLeft, width: el.clientWidth, height: el.clientHeight };
+    const vp = {
+      scrollTop: el.scrollTop,
+      scrollLeft: el.scrollLeft,
+      width: el.clientWidth,
+      height: el.clientHeight,
+    };
     const next = scrollToShow(vp, activeRow, activeCol, frozen);
     if (next.scrollTop !== vp.scrollTop) el.scrollTop = next.scrollTop;
     if (next.scrollLeft !== vp.scrollLeft) el.scrollLeft = next.scrollLeft;
@@ -157,18 +187,31 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, ref) 
 
   const setSelection = (next: Selection) => onSelectionChange(next);
 
-  const posFromEvent = (event: MouseEvent): { kind: 'cell' | 'col' | 'row' | 'corner'; row: number; col: number } | null => {
-    const target = (event.target as HTMLElement).closest<HTMLElement>('[data-row],[data-colhead],[data-rowhead],[data-corner]');
+  const posFromEvent = (
+    event: MouseEvent,
+  ): { kind: 'cell' | 'col' | 'row' | 'corner'; row: number; col: number } | null => {
+    const target = (event.target as HTMLElement).closest<HTMLElement>(
+      '[data-row],[data-colhead],[data-rowhead],[data-corner]',
+    );
     if (!target) return null;
     if (target.dataset.corner !== undefined) return { kind: 'corner', row: 0, col: 0 };
-    if (target.dataset.colhead !== undefined) return { kind: 'col', row: 0, col: Number(target.dataset.colhead) };
-    if (target.dataset.rowhead !== undefined) return { kind: 'row', row: Number(target.dataset.rowhead), col: 0 };
+    if (target.dataset.colhead !== undefined)
+      return { kind: 'col', row: 0, col: Number(target.dataset.colhead) };
+    if (target.dataset.rowhead !== undefined)
+      return { kind: 'row', row: Number(target.dataset.rowhead), col: 0 };
     return { kind: 'cell', row: Number(target.dataset.row), col: Number(target.dataset.col) };
   };
 
-  const selectFromPointer = (hit: NonNullable<ReturnType<typeof posFromEvent>>, extend: boolean) => {
+  const selectFromPointer = (
+    hit: NonNullable<ReturnType<typeof posFromEvent>>,
+    extend: boolean,
+  ) => {
     if (hit.kind === 'corner') {
-      setSelection({ active: { row: 0, col: 0 }, anchor: { row: 0, col: 0 }, head: { row: rowCount - 1, col: colCount - 1 } });
+      setSelection({
+        active: { row: 0, col: 0 },
+        anchor: { row: 0, col: 0 },
+        head: { row: rowCount - 1, col: colCount - 1 },
+      });
       return;
     }
     if (hit.kind === 'col') {
@@ -190,14 +233,24 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, ref) 
       return;
     }
     const pos = { row: hit.row, col: hit.col };
-    setSelection(extend ? { active: selection.active, anchor: selection.anchor, head: pos } : { active: pos, anchor: pos, head: pos });
+    setSelection(
+      extend
+        ? { active: selection.active, anchor: selection.anchor, head: pos }
+        : { active: pos, anchor: pos, head: pos },
+    );
   };
 
   const onMouseDown = (event: MouseEvent) => {
     if (event.button !== 0) return;
     const hit = posFromEvent(event);
     if (!hit) return;
-    if (editing && hit.kind === 'cell' && hit.row === editing.pos.row && hit.col === editing.pos.col) return;
+    if (
+      editing &&
+      hit.kind === 'cell' &&
+      hit.row === editing.pos.row &&
+      hit.col === editing.pos.col
+    )
+      return;
     if (editing) {
       finishing.current = true;
       onCommitEdit(null);
@@ -216,7 +269,11 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, ref) 
     const hit = posFromEvent(event);
     if (!hit || hit.kind !== 'cell') return;
     if (hit.row === selection.head.row && hit.col === selection.head.col) return;
-    setSelection({ active: selection.active, anchor: selection.anchor, head: { row: hit.row, col: hit.col } });
+    setSelection({
+      active: selection.active,
+      anchor: selection.anchor,
+      head: { row: hit.row, col: hit.col },
+    });
   };
 
   const onDoubleClick = (event: MouseEvent) => {
@@ -253,7 +310,11 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, ref) 
       }
       if (lower === 'a') {
         event.preventDefault();
-        setSelection({ active: selection.active, anchor: { row: 0, col: 0 }, head: { row: rowCount - 1, col: colCount - 1 } });
+        setSelection({
+          active: selection.active,
+          anchor: { row: 0, col: 0 },
+          head: { row: rowCount - 1, col: colCount - 1 },
+        });
         return;
       }
     }
@@ -298,6 +359,7 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, ref) 
 
   const renderCell = (row: number, col: number, frozenCol: boolean) => {
     const cell = cells.get(keyOf(row, col));
+    const mark = diff?.get(keyOf(row, col));
     const isActive = row === selection.active.row && col === selection.active.col;
     const isEditing = editing?.pos.row === row && editing.pos.col === col;
     const inRange = areaContains(sel, { row, col });
@@ -318,13 +380,14 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, ref) 
         id={`cell-${row}-${col}`}
         aria-colindex={col + 2}
         aria-selected={inRange}
-        aria-label={`${addressOf({ row, col })}${cell ? `, ${cell.display}` : ', empty'}`}
+        aria-label={`${addressOf({ row, col })}${cell ? `, ${cell.display}` : ', empty'}${mark ? `, ${mark.description}` : ''}`}
         data-row={row}
         data-col={col}
         data-kind={kind}
         data-active={isActive}
-        data-note={cell?.note ? true : undefined}
-        title={cell?.note}
+        data-note={cell?.note && !mark ? true : undefined}
+        data-diff={mark?.kind}
+        title={[mark?.description, cell?.note].filter(Boolean).join('\n') || undefined}
         className={`grid-cell${figures ? ' font-figures' : ''}${edgeCol ? ' grid-frozen-edge-col' : ''}`}
         style={style}
       >
@@ -367,7 +430,13 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, ref) 
     }
     const edgeRow = frozen.rows > 0 && row === frozen.rows - 1;
     return (
-      <div key={row} role="row" aria-rowindex={row + 2} className={`grid-row${edgeRow ? ' grid-frozen-edge-row' : ''}`} style={style}>
+      <div
+        key={row}
+        role="row"
+        aria-rowindex={row + 2}
+        className={`grid-row${edgeRow ? ' grid-frozen-edge-row' : ''}`}
+        style={style}
+      >
         <div
           role="rowheader"
           data-rowhead={row}
@@ -386,7 +455,8 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, ref) 
 
   const activeId = `cell-${selection.active.row}-${selection.active.col}`;
   const activeRendered =
-    selection.active.row < frozen.rows || (selection.active.row >= area.row0 && selection.active.row <= area.row1);
+    selection.active.row < frozen.rows ||
+    (selection.active.row >= area.row0 && selection.active.row <= area.row1);
 
   return (
     <div
@@ -411,7 +481,12 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, ref) 
       onPaste={(event) => !editing && !readOnly && onCommand({ type: 'paste', event })}
     >
       <div style={{ width: totalWidth, height: totalHeight, position: 'relative' }}>
-        <div role="row" aria-rowindex={1} className="grid-row" style={{ width: totalWidth, position: 'sticky', top: 0, zIndex: 3 }}>
+        <div
+          role="row"
+          aria-rowindex={1}
+          className="grid-row"
+          style={{ width: totalWidth, position: 'sticky', top: 0, zIndex: 3 }}
+        >
           <div
             role="columnheader"
             data-corner
@@ -427,7 +502,12 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, ref) 
               data-colhead={col}
               data-selected={col >= sel.col0 && col <= sel.col1}
               className={`grid-colhead${frozen.cols > 0 && col === frozen.cols - 1 ? ' grid-frozen-edge-col' : ''}`}
-              style={{ width: COL_WIDTH, position: 'sticky', left: HEADER_WIDTH + col * COL_WIDTH, zIndex: 1 }}
+              style={{
+                width: COL_WIDTH,
+                position: 'sticky',
+                left: HEADER_WIDTH + col * COL_WIDTH,
+                zIndex: 1,
+              }}
             >
               {colLetters(col)}
             </div>
@@ -448,7 +528,9 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, ref) 
           ))}
         </div>
         {frozenRows.map((row) => renderRow(row, true))}
-        {area.row0 > frozen.rows && <div aria-hidden style={{ height: (area.row0 - frozen.rows) * ROW_HEIGHT }} />}
+        {area.row0 > frozen.rows && (
+          <div aria-hidden style={{ height: (area.row0 - frozen.rows) * ROW_HEIGHT }} />
+        )}
         {bodyRows.map((row) => renderRow(row, false))}
       </div>
     </div>

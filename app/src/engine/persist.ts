@@ -133,15 +133,25 @@ export class PersistentWorkbook {
     return workbook;
   }
 
-  static async open(db: VerityDatabase, id: string, now: () => number = Date.now): Promise<PersistentWorkbook> {
-    const [record, refs, objects] = await db.transaction('r', db.workbooks, db.refs, db.objects, () =>
-      Promise.all([
-        db.workbooks.get(id),
-        db.refs.get(id),
-        db.objects.where('workbookId').equals(id).toArray(),
-      ]),
+  static async open(
+    db: VerityDatabase,
+    id: string,
+    now: () => number = Date.now,
+  ): Promise<PersistentWorkbook> {
+    const [record, refs, objects] = await db.transaction(
+      'r',
+      db.workbooks,
+      db.refs,
+      db.objects,
+      () =>
+        Promise.all([
+          db.workbooks.get(id),
+          db.refs.get(id),
+          db.objects.where('workbookId').equals(id).toArray(),
+        ]),
     );
-    if (!record || !refs) throw new PersistError('WORKBOOK_NOT_FOUND', 'This workbook no longer exists');
+    if (!record || !refs)
+      throw new PersistError('WORKBOOK_NOT_FOUND', 'This workbook no longer exists');
     const state = structuredClone(refs.refs);
     const cutoff = now() - REFLOG_RETENTION_MS;
     state.reflog = state.reflog.filter((entry) => entry.timestamp >= cutoff);
@@ -164,7 +174,9 @@ export class PersistentWorkbook {
       });
       if (cleaned) {
         version = refs.version + 1;
-        store = new MemoryObjectStore(objects.filter((o) => keep.has(o.hash)).map((o) => [o.hash, o.data] as const));
+        store = new MemoryObjectStore(
+          objects.filter((o) => keep.has(o.hash)).map((o) => [o.hash, o.data] as const),
+        );
       }
     }
     const repo = createRepo({ store, refs: state, now });
@@ -202,7 +214,8 @@ export class PersistentWorkbook {
     await this.db.transaction('rw', this.db.objects, this.db.refs, this.db.workbooks, async () => {
       const current = await this.db.refs.get(this.record.id);
       if (this.isNew) {
-        if (current) throw new PersistError('CHANGED_ELSEWHERE', 'A workbook with this ID already exists');
+        if (current)
+          throw new PersistError('CHANGED_ELSEWHERE', 'A workbook with this ID already exists');
         await this.db.workbooks.add({ ...this.record });
       } else if (!current) {
         throw new PersistError('WORKBOOK_NOT_FOUND', 'This workbook no longer exists');
@@ -216,7 +229,12 @@ export class PersistentWorkbook {
         objects.map(([hash, data]) => ({ workbookId: this.record.id, hash, data })),
       );
       hooks.afterObjectsWritten?.();
-      await this.db.refs.put({ workbookId: this.record.id, refs, version: nextVersion, savedAt: now });
+      await this.db.refs.put({
+        workbookId: this.record.id,
+        refs,
+        version: nextVersion,
+        savedAt: now,
+      });
       await this.db.workbooks.update(this.record.id, { updatedAt: now });
     });
     for (const [hash] of objects) this.saved.add(hash);

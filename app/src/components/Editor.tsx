@@ -2,7 +2,13 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { CellView, EditResult, ImportReportView, WorkbookState } from '@/engine/api';
+import type {
+  CellView,
+  CompareView,
+  EditResult,
+  ImportReportView,
+  WorkbookState,
+} from '@/engine/api';
 import { engine } from '@/engine/client';
 import { parseTsv, toTsv } from '@/lib/grid/clipboard';
 import { addressOf, areaLabel, areaSize, type Area, type Pos } from '@/lib/grid/geometry';
@@ -12,6 +18,8 @@ import { authorName } from '@/lib/settings';
 import { Dialog } from './Dialog';
 import { FormulaBar } from './FormulaBar';
 import { Grid, type GridCommand, type GridEditing, type GridHandle } from './Grid';
+import { ComparePanel, DIFF_LEGEND, type CompareBase } from './ComparePanel';
+import type { GridDiffMark } from './Grid';
 import { HistoryPanel } from './HistoryPanel';
 import { ImportReportPanel } from './ImportReportPanel';
 import { SaveVersionDialog } from './SaveVersionDialog';
@@ -93,7 +101,13 @@ export function Editor({ workbookId }: { workbookId: string }) {
   const [switchPrompt, setSwitchPrompt] = useState<
     { kind: 'switch'; name: string } | { kind: 'view'; hash: string } | null
   >(null);
-  const [historyOpen, setHistoryOpen] = useState(false);
+  /** The side panel: version history or compare. Only one is open at a time. */
+  const [panel, setPanel] = useState<'history' | 'compare' | null>(null);
+  const [compareBase, setCompareBase] = useState<CompareBase>({ kind: 'saved' });
+  const [highlight, setHighlight] = useState(true);
+  const [compareView, setCompareView] = useState<CompareView | null>(null);
+  /** Where to put the cursor once a sheet switch (started by "go to cell") has happened. */
+  const pendingSelect = useRef<Pos | null>(null);
   /** The scenario to go back to after looking at an old version. */
   const [returnTo, setReturnTo] = useState<string | null>(null);
   const [deleteScenario, setDeleteScenario] = useState<{ name: string; unmerged: boolean } | null>(
@@ -180,7 +194,8 @@ export function Editor({ workbookId }: { workbookId: string }) {
   useEffect(() => {
     if (!sheetId || !state) return;
     setFrozen(readFrozen(workbookId, sheetId));
-    setSelection(selectionAt({ row: 0, col: 0 }));
+    setSelection(selectionAt(pendingSelect.current ?? { row: 0, col: 0 }));
+    pendingSelect.current = null;
     setEditing(null);
     loaded.current = [];
     setCells(new Map());
@@ -543,6 +558,43 @@ export function Editor({ workbookId }: { workbookId: string }) {
     }
   };
 
+  /* Compare ---------------------------------------------------------------- */
+
+  const diffMarks = useMemo(() => {
+    const marks = new Map<string, GridDiffMark>();
+    const sheetDiff = compareView?.sheets.find((s) => s.sheetId === sheetId);
+    if (!sheetDiff) return marks;
+    for (const c of sheetDiff.impacted) {
+      if (c.row === null || c.col === null) continue;
+      marks.set(keyOf(c.row, c.col), {
+        kind: 'impacted',
+        description: `impacted, was ${c.before || 'blank'}`,
+      });
+    }
+    for (const c of sheetDiff.edited) {
+      if (c.row === null || c.col === null) continue;
+      const was = c.beforeInput || 'empty';
+      marks.set(keyOf(c.row, c.col), {
+        kind: c.kind,
+        description: `${DIFF_LEGEND[c.kind].label.toLowerCase()}, was ${was}`,
+      });
+    }
+    return marks;
+  }, [compareView, sheetId]);
+
+  const goToCell = useCallback(
+    (target: string, row: number, col: number) => {
+      if (target !== sheetId) {
+        pendingSelect.current = { row, col };
+        setSheetId(target);
+      } else {
+        setSelection(selectionAt({ row, col }));
+      }
+      grid.current?.focus();
+    },
+    [sheetId],
+  );
+
   /* Status ---------------------------------------------------------------- */
 
   const stats = useMemo(() => {
@@ -606,9 +658,18 @@ export function Editor({ workbookId }: { workbookId: string }) {
           <button
             type="button"
             className="btn"
-            aria-expanded={historyOpen}
+            aria-expanded={panel === 'compare'}
+            aria-controls="compare-panel"
+            onClick={() => setPanel(panel === 'compare' ? null : 'compare')}
+          >
+            Compare (diff)
+          </button>
+          <button
+            type="button"
+            className="btn"
+            aria-expanded={panel === 'history'}
             aria-controls="history-panel"
-            onClick={() => setHistoryOpen(!historyOpen)}
+            onClick={() => setPanel(panel === 'history' ? null : 'history')}
           >
             History
           </button>
@@ -702,6 +763,7 @@ export function Editor({ workbookId }: { workbookId: string }) {
             editing={editing}
             frozen={frozen}
             readOnly={readOnly}
+            diff={panel === 'compare' && highlight ? diffMarks : undefined}
             onSelectionChange={(next) => {
               setSelection(next);
               setFormulaError(null);
@@ -714,12 +776,28 @@ export function Editor({ workbookId }: { workbookId: string }) {
             onViewportChange={onViewportChange}
           />
         </div>
-        {historyOpen && (
+        {panel === 'history' && (
           <HistoryPanel
             state={state}
             onOpenVersion={(hash) => void viewVersion(hash)}
+            onCompare={(hash) => {
+              setCompareBase({ kind: 'commit', hash });
+              setPanel('compare');
+            }}
             onBack={() => void switchTo(backTarget)}
-            onClose={() => setHistoryOpen(false)}
+            onClose={() => setPanel(null)}
+          />
+        )}
+        {panel === 'compare' && (
+          <ComparePanel
+            state={state}
+            base={compareBase}
+            highlight={highlight}
+            onBaseChange={setCompareBase}
+            onHighlightChange={setHighlight}
+            onResult={setCompareView}
+            onGoTo={goToCell}
+            onClose={() => setPanel(null)}
           />
         )}
       </div>

@@ -44,7 +44,10 @@ export function FormulaBar(props: FormulaBarProps) {
   };
 
   return (
-    <div className="flex flex-col gap-1 border-b px-3 py-2" style={{ borderColor: 'var(--line)', background: 'var(--paper)' }}>
+    <div
+      className="flex flex-col gap-1 border-b px-3 py-2"
+      style={{ borderColor: 'var(--line)', background: 'var(--paper)' }}
+    >
       <div className="flex items-center gap-2">
         <label className="sr-only" htmlFor="address-box">
           Cell address

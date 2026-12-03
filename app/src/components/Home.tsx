@@ -45,7 +45,8 @@ export function Home() {
     try {
       await engine.setAuthor({ name: authorName() });
       const { state, report } = await engine.createWorkbook(input);
-      if (report) sessionStorage.setItem(`verity:import-report:${state.workbookId}`, JSON.stringify(report));
+      if (report)
+        sessionStorage.setItem(`verity:import-report:${state.workbookId}`, JSON.stringify(report));
       router.push(`/w/${state.workbookId}`);
     } catch (e) {
       setError((e as Error).message);
@@ -55,7 +56,9 @@ export function Home() {
 
   const importFile = async (file: File) => {
     if (file.size > MAX_BYTES) {
-      setError(`"${file.name}" is ${(file.size / 1048576).toFixed(1)} MB. Files up to 50 MB can be imported.`);
+      setError(
+        `"${file.name}" is ${(file.size / 1048576).toFixed(1)} MB. Files up to 50 MB can be imported.`,
+      );
       return;
     }
     const bytes = new Uint8Array(await file.arrayBuffer());
@@ -70,7 +73,10 @@ export function Home() {
       const response = await fetch('/samples/startup-runway.xlsx');
       if (!response.ok) throw new Error('The sample model could not be loaded.');
       const bytes = new Uint8Array(await response.arrayBuffer());
-      await create({ name: 'Startup runway (sample)', source: { fileName: 'startup-runway.xlsx', bytes } }, 'Opening the sample model…');
+      await create(
+        { name: 'Startup runway (sample)', source: { fileName: 'startup-runway.xlsx', bytes } },
+        'Opening the sample model…',
+      );
     } catch (e) {
       setError((e as Error).message);
       setBusy(null);
@@ -105,18 +111,32 @@ export function Home() {
           onDragLeave={() => setDragging(false)}
           onDrop={onDrop}
           className="flex flex-col items-center gap-3 rounded-lg border-2 border-dashed p-8 text-center"
-          style={{ borderColor: dragging ? 'var(--focus)' : 'var(--line-strong)', background: dragging ? 'var(--selection)' : 'var(--surface)' }}
+          style={{
+            borderColor: dragging ? 'var(--focus)' : 'var(--line-strong)',
+            background: dragging ? 'var(--selection)' : 'var(--surface)',
+          }}
           data-testid="drop-zone"
         >
           <p>Drop an Excel or CSV file here to start tracking it.</p>
           <p className="text-sm" style={{ color: 'var(--muted)' }}>
-            .xlsx, .xlsm, .csv or .tsv, up to 50 MB. Files stay in this browser; nothing is uploaded.
+            .xlsx, .xlsm, .csv or .tsv, up to 50 MB. Files stay in this browser; nothing is
+            uploaded.
           </p>
           <div className="flex flex-wrap justify-center gap-2">
-            <button type="button" className="btn btn-primary" disabled={busy !== null} onClick={() => fileInput.current?.click()}>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={busy !== null}
+              onClick={() => fileInput.current?.click()}
+            >
               Import a file
             </button>
-            <button type="button" className="btn" disabled={busy !== null} onClick={() => void trySample()}>
+            <button
+              type="button"
+              className="btn"
+              disabled={busy !== null}
+              onClick={() => void trySample()}
+            >
               Try the sample model
             </button>
             <button
@@ -146,7 +166,11 @@ export function Home() {
           {busy}
         </div>
         {error && (
-          <p role="alert" className="rounded border p-3 text-sm" style={{ borderColor: 'var(--danger)', background: 'var(--danger-soft)' }}>
+          <p
+            role="alert"
+            className="rounded border p-3 text-sm"
+            style={{ borderColor: 'var(--danger)', background: 'var(--danger-soft)' }}
+          >
             {error}
           </p>
         )}
@@ -176,18 +200,36 @@ export function Home() {
         {workbooks === null ? (
           <p aria-busy="true">Loading…</p>
         ) : workbooks.length === 0 ? (
-          <p style={{ color: 'var(--muted)' }}>No workbooks yet. Import a file or try the sample model to begin.</p>
+          <p style={{ color: 'var(--muted)' }}>
+            No workbooks yet. Import a file or try the sample model to begin.
+          </p>
         ) : (
-          <ul className="divide-y rounded-lg border" style={{ borderColor: 'var(--line)', background: 'var(--surface)' }} data-testid="workbook-list">
+          <ul
+            className="divide-y rounded-lg border"
+            style={{ borderColor: 'var(--line)', background: 'var(--surface)' }}
+            data-testid="workbook-list"
+          >
             {workbooks.map((wb) => (
-              <li key={wb.id} className="flex items-center gap-3 px-4 py-3" style={{ borderColor: 'var(--line)' }}>
-                <Link href={`/w/${wb.id}`} className="font-medium underline-offset-2 hover:underline">
+              <li
+                key={wb.id}
+                className="flex items-center gap-3 px-4 py-3"
+                style={{ borderColor: 'var(--line)' }}
+              >
+                <Link
+                  href={`/w/${wb.id}`}
+                  className="font-medium underline-offset-2 hover:underline"
+                >
                   {wb.name}
                 </Link>
                 <span className="text-sm" style={{ color: 'var(--muted)' }}>
                   Last changed {when(wb.updatedAt)}
                 </span>
-                <button type="button" className="btn ml-auto" aria-label={`Delete ${wb.name}`} onClick={() => setToDelete(wb)}>
+                <button
+                  type="button"
+                  className="btn ml-auto"
+                  aria-label={`Delete ${wb.name}`}
+                  onClick={() => setToDelete(wb)}
+                >
                   Delete
                 </button>
               </li>
@@ -212,8 +254,8 @@ export function Home() {
             .catch((e: Error) => setError(e.message));
         }}
       >
-        &ldquo;{toDelete?.name}&rdquo; and its whole history will be removed from this browser. This cannot be undone. Export it
-        first if you want a copy.
+        &ldquo;{toDelete?.name}&rdquo; and its whole history will be removed from this browser. This
+        cannot be undone. Export it first if you want a copy.
       </Dialog>
     </main>
   );

@@ -42,7 +42,11 @@ export class EngineError extends Error {
 function serializeError(error: unknown): SerializedError {
   if (error instanceof Error) {
     const code = (error as { code?: unknown }).code;
-    return { name: error.name, message: error.message, ...(typeof code === 'string' ? { code } : {}) };
+    return {
+      name: error.name,
+      message: error.message,
+      ...(typeof code === 'string' ? { code } : {}),
+    };
   }
   return { name: 'Error', message: String(error) };
 }
@@ -56,13 +60,20 @@ const isRequest = (data: unknown): data is Request =>
   Array.isArray((data as Request).args);
 
 const isResponse = (data: unknown): data is Response =>
-  typeof data === 'object' && data !== null && (data as Response).rpc === 'verity/1' && 'ok' in data;
+  typeof data === 'object' &&
+  data !== null &&
+  (data as Response).rpc === 'verity/1' &&
+  'ok' in data;
 
 /**
  * Answers requests by calling methods on `target`. Only names in `allowed` are called, so a
  * message can never reach `constructor`, prototype methods or private helpers.
  */
-export function serve<T extends object>(target: T, port: RpcPort, allowed: ReadonlyArray<keyof T & string>): () => void {
+export function serve<T extends object>(
+  target: T,
+  port: RpcPort,
+  allowed: ReadonlyArray<keyof T & string>,
+): () => void {
   const permitted = new Set<string>(allowed);
   const listener = async (event: { data: unknown }) => {
     const data = event.data;
@@ -87,7 +98,10 @@ export function serve<T extends object>(target: T, port: RpcPort, allowed: Reado
 /** A proxy whose methods send requests over `port` and resolve with the replies. */
 export function connect<T extends object>(port: RpcPort, methods: ReadonlyArray<string>): T {
   let nextId = 1;
-  const pending = new Map<number, { resolve: (value: unknown) => void; reject: (error: unknown) => void }>();
+  const pending = new Map<
+    number,
+    { resolve: (value: unknown) => void; reject: (error: unknown) => void }
+  >();
   port.addEventListener('message', (event) => {
     const data = event.data;
     if (!isResponse(data)) return;

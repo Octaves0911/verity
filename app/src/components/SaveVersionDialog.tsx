@@ -71,7 +71,11 @@ export function SaveVersionDialog({ open, scenario, onSaved, onCancel }: SaveVer
       ref={ref}
       aria-labelledby="save-title"
       className="m-auto w-full max-w-lg rounded-lg border p-0 backdrop:bg-black/40"
-      style={{ background: 'var(--surface)', color: 'var(--ink)', borderColor: 'var(--line-strong)' }}
+      style={{
+        background: 'var(--surface)',
+        color: 'var(--ink)',
+        borderColor: 'var(--line-strong)',
+      }}
       onCancel={(e) => {
         e.preventDefault();
         onCancel();
@@ -90,11 +94,16 @@ export function SaveVersionDialog({ open, scenario, onSaved, onCancel }: SaveVer
             Save version (commit)
           </h2>
           <p className="text-sm" style={{ color: 'var(--muted)' }}>
-            Saves your changes as a version of the scenario <strong>{scenario}</strong>. Versions are never changed afterwards.
+            Saves your changes as a version of the scenario <strong>{scenario}</strong>. Versions
+            are never changed afterwards.
           </p>
         </div>
 
-        <section aria-label="Changes in this version" className="rounded border p-3 text-sm" style={{ borderColor: 'var(--line)' }}>
+        <section
+          aria-label="Changes in this version"
+          className="rounded border p-3 text-sm"
+          style={{ borderColor: 'var(--line)' }}
+        >
           {summary === null && !error ? (
             <p aria-busy="true">Looking at your changes…</p>
           ) : summary?.empty ? (
@@ -106,13 +115,15 @@ export function SaveVersionDialog({ open, scenario, onSaved, onCancel }: SaveVer
                   <strong>{s.name}</strong>: {describeSheetChange(s)}
                 </li>
               ))}
-              {summary && summary.namedRangesChanged > 0 && <li>{plural(summary.namedRangesChanged, 'named range')} changed</li>}
+              {summary && summary.namedRangesChanged > 0 && (
+                <li>{plural(summary.namedRangesChanged, 'named range')} changed</li>
+              )}
             </ul>
           )}
           {overwritten > 0 && (
             <p className="mt-2" style={{ color: 'var(--accent)' }}>
-              {plural(overwritten, 'formula')} {overwritten === 1 ? 'was' : 'were'} replaced by a typed-in value. Check that this was
-              intended.
+              {plural(overwritten, 'formula')} {overwritten === 1 ? 'was' : 'were'} replaced by a
+              typed-in value. Check that this was intended.
             </p>
           )}
         </section>
@@ -134,7 +145,12 @@ export function SaveVersionDialog({ open, scenario, onSaved, onCancel }: SaveVer
         </label>
         <label className="block space-y-1 text-sm">
           <span className="font-medium">Details (optional)</span>
-          <textarea className="field w-full" rows={3} value={body} onChange={(e) => setBody(e.target.value)} />
+          <textarea
+            className="field w-full"
+            rows={3}
+            value={body}
+            onChange={(e) => setBody(e.target.value)}
+          />
         </label>
 
         {error && (
@@ -150,7 +166,11 @@ export function SaveVersionDialog({ open, scenario, onSaved, onCancel }: SaveVer
           <button type="button" className="btn" onClick={onCancel}>
             Cancel
           </button>
-          <button type="submit" className="btn btn-primary" disabled={busy || !summary || summary.empty || message.trim() === ''}>
+          <button
+            type="submit"
+            className="btn btn-primary"
+            disabled={busy || !summary || summary.empty || message.trim() === ''}
+          >
             Save version
           </button>
         </div>

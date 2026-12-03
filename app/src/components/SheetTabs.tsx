@@ -13,7 +13,15 @@ export interface SheetTabsProps {
   onDelete(id: string): void;
 }
 
-export function SheetTabs({ sheets, activeId, readOnly, onSelect, onAdd, onRename, onDelete }: SheetTabsProps) {
+export function SheetTabs({
+  sheets,
+  activeId,
+  readOnly,
+  onSelect,
+  onAdd,
+  onRename,
+  onDelete,
+}: SheetTabsProps) {
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
 
   const onTabKey = (event: KeyboardEvent, index: number) => {
@@ -26,7 +34,10 @@ export function SheetTabs({ sheets, activeId, readOnly, onSelect, onAdd, onRenam
   };
 
   return (
-    <div className="flex items-center gap-1 border-t px-2 py-1" style={{ borderColor: 'var(--line)', background: 'var(--paper)' }}>
+    <div
+      className="flex items-center gap-1 border-t px-2 py-1"
+      style={{ borderColor: 'var(--line)', background: 'var(--paper)' }}
+    >
       <div role="tablist" aria-label="Sheets" className="flex flex-wrap items-center gap-1">
         {sheets.map((sheet, index) => {
           const active = sheet.id === activeId;
@@ -80,7 +91,13 @@ export function SheetTabs({ sheets, activeId, readOnly, onSelect, onAdd, onRenam
       </div>
       {!readOnly && (
         <div className="ml-2 flex items-center gap-1">
-          <button type="button" className="btn" onClick={onAdd} aria-label="Add sheet" title="Add sheet">
+          <button
+            type="button"
+            className="btn"
+            onClick={onAdd}
+            aria-label="Add sheet"
+            title="Add sheet"
+          >
             +
           </button>
           <button
@@ -93,7 +110,12 @@ export function SheetTabs({ sheets, activeId, readOnly, onSelect, onAdd, onRenam
           >
             Rename sheet
           </button>
-          <button type="button" className="btn" disabled={sheets.length <= 1} onClick={() => onDelete(activeId)}>
+          <button
+            type="button"
+            className="btn"
+            disabled={sheets.length <= 1}
+            onClick={() => onDelete(activeId)}
+          >
             Delete sheet
           </button>
         </div>

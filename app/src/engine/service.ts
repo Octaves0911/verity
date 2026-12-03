@@ -89,6 +89,7 @@ import {
   type SaveHooks,
   type VerityDatabase,
 } from './persist';
+import { buildCompare } from './compare';
 import { summarizeChanges } from './summary';
 
 export class ServiceError extends Error {
@@ -175,7 +176,8 @@ export class EngineService implements AsyncEngine {
 
   private evaluate(snapshot: Hash): Evaluation {
     const wb = this.open();
-    if (this.evaluation?.snapshot !== snapshot) this.evaluation = evaluateSnapshot(wb.repo.store, snapshot);
+    if (this.evaluation?.snapshot !== snapshot)
+      this.evaluation = evaluateSnapshot(wb.repo.store, snapshot);
     return this.evaluation;
   }
 
@@ -194,11 +196,19 @@ export class EngineService implements AsyncEngine {
     return {
       workbookId: wb.record.id,
       name: wb.record.name,
-      head: head.kind === 'branch' ? { kind: 'branch', name: head.name } : { kind: 'detached', commit: head.commit },
+      head:
+        head.kind === 'branch'
+          ? { kind: 'branch', name: head.name }
+          : { kind: 'detached', commit: head.commit },
       headCommit: headCommitHash(wb.repo),
       dirty: isDirty(wb.repo),
       branches: listBranches(wb.repo),
-      sheets: this.layouts(working).map((l) => ({ id: l.id, name: l.name, rowCount: l.rows.length, colCount: l.cols.length })),
+      sheets: this.layouts(working).map((l) => ({
+        id: l.id,
+        name: l.name,
+        rowCount: l.rows.length,
+        colCount: l.cols.length,
+      })),
       lastSavedAt: wb.record.updatedAt,
       saveError: this.saveError,
       canUndo: this.undoStack.length > 0,
@@ -215,7 +225,8 @@ export class EngineService implements AsyncEngine {
         return getCommit(wb.repo.store, version.hash).snapshot;
       case 'branch': {
         const tip = wb.repo.refs.branches[version.name];
-        if (tip === undefined) throw new ServiceError('INVALID_INPUT', `Scenario not found: ${version.name}`);
+        if (tip === undefined)
+          throw new ServiceError('INVALID_INPUT', `Scenario not found: ${version.name}`);
         return getCommit(wb.repo.store, tip).snapshot;
       }
     }
@@ -238,7 +249,9 @@ export class EngineService implements AsyncEngine {
    * fails, the change is undone in memory too. `change` returns the new snapshot; nothing happens
    * when it returns the same one.
    */
-  private async editWorking(change: (store: ObjectStore, snapshot: Hash) => Hash): Promise<WorkbookState> {
+  private async editWorking(
+    change: (store: ObjectStore, snapshot: Hash) => Hash,
+  ): Promise<WorkbookState> {
     const wb = this.open();
     const before = requireInitialized(wb.repo).working;
     const after = this.durableEdit(() => updateWorking(wb.repo, change));
@@ -290,7 +303,12 @@ export class EngineService implements AsyncEngine {
 
   listWorkbooks() {
     return this.run(async (): Promise<WorkbookSummary[]> =>
-      (await listWorkbookRecords(this.db)).map(({ id, name, createdAt, updatedAt }) => ({ id, name, createdAt, updatedAt })),
+      (await listWorkbookRecords(this.db)).map(({ id, name, createdAt, updatedAt }) => ({
+        id,
+        name,
+        createdAt,
+        updatedAt,
+      })),
     );
   }
 
@@ -405,7 +423,13 @@ export class EngineService implements AsyncEngine {
         }
       }
       cells.sort((a, b) => a.row - b.row || a.col - b.col);
-      return { sheetId, name: sheet.name, rowCount: sheet.rows.length, colCount: sheet.cols.length, cells };
+      return {
+        sheetId,
+        name: sheet.name,
+        rowCount: sheet.rows.length,
+        colCount: sheet.cols.length,
+        cells,
+      };
     });
   }
 
@@ -425,21 +449,35 @@ export class EngineService implements AsyncEngine {
         const rowId = sheet.rows[edit.row];
         const colId = sheet.cols[edit.col];
         if (rowId === undefined || colId === undefined || typeof edit.input !== 'string') {
-          rejected.push({ row: edit.row, col: edit.col, message: 'This cell is outside the sheet', position: 0 });
+          rejected.push({
+            row: edit.row,
+            col: edit.col,
+            message: 'This cell is outside the sheet',
+            position: 0,
+          });
           continue;
         }
         const existingHash = getCellHash(wb.repo.store, sheet.buckets, rowId, colId);
-        const existing = existingHash === undefined ? null : toCellData(getTyped(wb.repo.store, existingHash, 'cell'));
+        const existing =
+          existingHash === undefined
+            ? null
+            : toCellData(getTyped(wb.repo.store, existingHash, 'cell'));
         const parsed = parseCellInput(edit.input, ctx, existing);
         if (!parsed.ok) {
-          rejected.push({ row: edit.row, col: edit.col, message: parsed.error, position: parsed.position });
+          rejected.push({
+            row: edit.row,
+            col: edit.col,
+            message: parsed.error,
+            position: parsed.position,
+          });
           continue;
         }
         accepted.push({ rowId, colId, cell: parsed.cell });
       }
-      return (accepted.length > 0
-        ? this.editWorking((store, snapshot) => setCellsCore(store, snapshot, sheetId, accepted))
-        : Promise.resolve(this.state())
+      return (
+        accepted.length > 0
+          ? this.editWorking((store, snapshot) => setCellsCore(store, snapshot, sheetId, accepted))
+          : Promise.resolve(this.state())
       ).then((state) => ({ applied: accepted.length, rejected, state }));
     });
   }
@@ -482,7 +520,13 @@ export class EngineService implements AsyncEngine {
   insertRows(sheetId: string, index: number, count: number) {
     return this.run(() =>
       this.editWorking((store, snap) =>
-        insertRowsCore(store, snap, sheetId, index, Array.from({ length: checkCount(count) }, () => newId())),
+        insertRowsCore(
+          store,
+          snap,
+          sheetId,
+          index,
+          Array.from({ length: checkCount(count) }, () => newId()),
+        ),
       ),
     );
   }
@@ -499,7 +543,13 @@ export class EngineService implements AsyncEngine {
   insertCols(sheetId: string, index: number, count: number) {
     return this.run(() =>
       this.editWorking((store, snap) =>
-        insertColsCore(store, snap, sheetId, index, Array.from({ length: checkCount(count) }, () => newId())),
+        insertColsCore(
+          store,
+          snap,
+          sheetId,
+          index,
+          Array.from({ length: checkCount(count) }, () => newId()),
+        ),
       ),
     );
   }
@@ -513,7 +563,12 @@ export class EngineService implements AsyncEngine {
     );
   }
 
-  copyCells(sheetId: string, source: CellWindow, target: CellWindow, options: { cut?: boolean } = {}) {
+  copyCells(
+    sheetId: string,
+    source: CellWindow,
+    target: CellWindow,
+    options: { cut?: boolean } = {},
+  ) {
     return this.run(() =>
       this.editWorking((store, snap) => {
         const sheet = this.sheetIn(snap, sheetId);
@@ -549,7 +604,12 @@ export class EngineService implements AsyncEngine {
             if (rowId === undefined || colId === undefined) continue;
             let cell = readCell(fromRow, fromCol);
             if (cell?.formula !== undefined) {
-              const moved = translateFormula(formulaFromJson(cell.formula), ctx, toRow - fromRow, toCol - fromCol);
+              const moved = translateFormula(
+                formulaFromJson(cell.formula),
+                ctx,
+                toRow - fromRow,
+                toCol - fromCol,
+              );
               cell = { ...cell, formula: formulaToJson(moved) };
             }
             edits.push({ rowId, colId, cell });
@@ -577,7 +637,11 @@ export class EngineService implements AsyncEngine {
         const sheet = this.sheetIn(snap, sheetId);
         const edits: CellEdit[] = [];
         for (let r = Math.max(0, area.row0); r <= Math.min(area.row1, sheet.rows.length - 1); r++) {
-          for (let c = Math.max(0, area.col0); c <= Math.min(area.col1, sheet.cols.length - 1); c++) {
+          for (
+            let c = Math.max(0, area.col0);
+            c <= Math.min(area.col1, sheet.cols.length - 1);
+            c++
+          ) {
             edits.push({ rowId: sheet.rows[r]!, colId: sheet.cols[c]!, cell: null });
           }
         }
@@ -595,7 +659,11 @@ export class EngineService implements AsyncEngine {
         const sheet = this.sheetIn(snap, sheetId);
         const edits: CellEdit[] = [];
         for (let r = Math.max(0, area.row0); r <= Math.min(area.row1, sheet.rows.length - 1); r++) {
-          for (let c = Math.max(0, area.col0); c <= Math.min(area.col1, sheet.cols.length - 1); c++) {
+          for (
+            let c = Math.max(0, area.col0);
+            c <= Math.min(area.col1, sheet.cols.length - 1);
+            c++
+          ) {
             const rowId = sheet.rows[r]!;
             const colId = sheet.cols[c]!;
             const hash = getCellHash(store, sheet.buckets, rowId, colId);
@@ -636,7 +704,8 @@ export class EngineService implements AsyncEngine {
       const taken = this.layouts(requireInitialized(wb.repo).working).some(
         (l) => l.id !== sheetId && l.name.toLowerCase() === clean.toLowerCase(),
       );
-      if (taken) throw new ServiceError('INVALID_INPUT', `There is already a sheet called "${clean}"`);
+      if (taken)
+        throw new ServiceError('INVALID_INPUT', `There is already a sheet called "${clean}"`);
       return this.editWorking((store, snap) => renameSheetCore(store, snap, sheetId, clean));
     });
   }
@@ -653,9 +722,9 @@ export class EngineService implements AsyncEngine {
 
   commit(input: { message: string; body?: string }) {
     return this.run(() =>
-      this.durable((wb) => commitVersion(wb.repo, { message: input.message, body: input.body, author: this.author })).then(
-        (commit) => ({ commit, state: this.state() }),
-      ),
+      this.durable((wb) =>
+        commitVersion(wb.repo, { message: input.message, body: input.body, author: this.author }),
+      ).then((commit) => ({ commit, state: this.state() })),
     );
   }
 
@@ -666,7 +735,9 @@ export class EngineService implements AsyncEngine {
       const saved = getCommit(wb.repo.store, headCommitHash(wb.repo)).snapshot;
       const layouts = this.layouts(working);
       const diff = diffSnapshots(wb.repo.store, saved, working);
-      return summarizeChanges(diff, layouts, (cell, sheetId) => cellInputText(cell, createFormulaContext(layouts, sheetId)));
+      return summarizeChanges(diff, layouts, (cell, sheetId) =>
+        cellInputText(cell, createFormulaContext(layouts, sheetId)),
+      );
     });
   }
 
@@ -684,39 +755,49 @@ export class EngineService implements AsyncEngine {
   }
 
   switchBranch(name: string, options: { discard?: boolean } = {}) {
-    return this.run(() => this.durable((wb) => switchCore(wb.repo, name, options)).then(() => {
+    return this.run(() =>
+      this.durable((wb) => switchCore(wb.repo, name, options)).then(() => {
         this.resetUndo();
         return this.state();
-      }));
+      }),
+    );
   }
 
   renameBranch(from: string, to: string) {
-    return this.run(() => this.durable((wb) => renameBranchCore(wb.repo, from, to)).then(() => this.state()));
+    return this.run(() =>
+      this.durable((wb) => renameBranchCore(wb.repo, from, to)).then(() => this.state()),
+    );
   }
 
   deleteBranch(name: string, options: { force?: boolean } = {}) {
-    return this.run(() => this.durable((wb) => deleteBranchCore(wb.repo, name, options)).then(() => this.state()));
+    return this.run(() =>
+      this.durable((wb) => deleteBranchCore(wb.repo, name, options)).then(() => this.state()),
+    );
   }
 
   viewCommit(hash: Hash, options: { discard?: boolean } = {}) {
-    return this.run(() => this.durable((wb) => viewCore(wb.repo, hash, options)).then(() => {
+    return this.run(() =>
+      this.durable((wb) => viewCore(wb.repo, hash, options)).then(() => {
         this.resetUndo();
         return this.state();
-      }));
+      }),
+    );
   }
 
   log(limit?: number) {
     return this.run((): LogItem[] => {
       const wb = this.open();
       const tips = [...allBranchTips(wb.repo), headCommitHash(wb.repo)];
-      return logCore(wb.repo.store, [...new Set(tips)], limit ?? Infinity).map(({ hash, commit }) => ({
-        hash,
-        parents: commit.parents,
-        message: commit.message,
-        ...(commit.body ? { body: commit.body } : {}),
-        author: commit.author,
-        timestamp: commit.timestamp,
-      }));
+      return logCore(wb.repo.store, [...new Set(tips)], limit ?? Infinity).map(
+        ({ hash, commit }) => ({
+          hash,
+          parents: commit.parents,
+          message: commit.message,
+          ...(commit.body ? { body: commit.body } : {}),
+          author: commit.author,
+          timestamp: commit.timestamp,
+        }),
+      );
     });
   }
 
@@ -725,10 +806,15 @@ export class EngineService implements AsyncEngine {
       const wb = this.open();
       const store = wb.repo.store;
       const commit = getCommit(store, hash);
-      const before = commit.parents[0] !== undefined ? getCommit(store, commit.parents[0]).snapshot : writeWorkbook(store, emptyWorkbook());
+      const before =
+        commit.parents[0] !== undefined
+          ? getCommit(store, commit.parents[0]).snapshot
+          : writeWorkbook(store, emptyWorkbook());
       const layouts = this.layouts(commit.snapshot);
-      const changes = summarizeChanges(diffSnapshots(store, before, commit.snapshot), layouts, (cell, sheetId) =>
-        cellInputText(cell, createFormulaContext(layouts, sheetId)),
+      const changes = summarizeChanges(
+        diffSnapshots(store, before, commit.snapshot),
+        layouts,
+        (cell, sheetId) => cellInputText(cell, createFormulaContext(layouts, sheetId)),
       );
       const branches = Object.entries(wb.repo.refs.branches);
       return {
@@ -740,8 +826,14 @@ export class EngineService implements AsyncEngine {
           author: commit.author,
           timestamp: commit.timestamp,
         },
-        tipOf: branches.filter(([, tip]) => tip === hash).map(([name]) => name).sort(),
-        containedIn: branches.filter(([, tip]) => isAncestor(store, hash, tip)).map(([name]) => name).sort(),
+        tipOf: branches
+          .filter(([, tip]) => tip === hash)
+          .map(([name]) => name)
+          .sort(),
+        containedIn: branches
+          .filter(([, tip]) => isAncestor(store, hash, tip))
+          .map(([name]) => name)
+          .sort(),
         changes,
         isMerge: commit.parents.length > 1,
         isHead: headCommitHash(wb.repo) === hash,
@@ -750,28 +842,41 @@ export class EngineService implements AsyncEngine {
   }
 
   diff(from: VersionRef, to: VersionRef) {
-    return this.run(() => diffSnapshots(this.open().repo.store, this.snapshotOf(from), this.snapshotOf(to)));
+    return this.run(() =>
+      diffSnapshots(this.open().repo.store, this.snapshotOf(from), this.snapshotOf(to)),
+    );
   }
 
   semanticDiff(from: VersionRef, to: VersionRef) {
-    return this.run(() => semanticCore(this.open().repo.store, this.snapshotOf(from), this.snapshotOf(to)));
+    return this.run(() =>
+      semanticCore(this.open().repo.store, this.snapshotOf(from), this.snapshotOf(to)),
+    );
+  }
+
+  compare(from: VersionRef, to: VersionRef) {
+    return this.run(() =>
+      buildCompare(this.open().repo.store, this.snapshotOf(from), this.snapshotOf(to)),
+    );
   }
 
   planMerge(branch: string, resolutions?: Resolutions) {
     return this.run((): MergePlanView => {
       const plan = planMergeCore(this.open().repo, branch, resolutions);
       if (plan.type === 'up-to-date') return { status: 'up-to-date' };
-      if (plan.type === 'fast-forward') return { status: 'fast-forward', commit: plan.theirsCommit };
+      if (plan.type === 'fast-forward')
+        return { status: 'fast-forward', commit: plan.theirsCommit };
       return { status: plan.result.unresolved > 0 ? 'conflicts' : 'ready', result: plan.result };
     });
   }
 
   mergeBranch(branch: string, options: { message?: string; resolutions?: Resolutions } = {}) {
     return this.run(() =>
-      this.durable((wb) => mergeCore(wb.repo, branch, { author: this.author, ...options })).then((outcome) => {
-        if (outcome.status !== 'conflicts') this.resetUndo();
-        return { outcome: outcome as MergeView, state: this.state() };
-      }),
+      this.durable((wb) => mergeCore(wb.repo, branch, { author: this.author, ...options })).then(
+        (outcome) => {
+          if (outcome.status !== 'conflicts') this.resetUndo();
+          return { outcome: outcome as MergeView, state: this.state() };
+        },
+      ),
     );
   }
 
@@ -785,10 +890,12 @@ export class EngineService implements AsyncEngine {
 
   revert(commit: Hash, options: { resolutions?: Resolutions; message?: string } = {}) {
     return this.run(() =>
-      this.durable((wb) => revertCommit(wb.repo, commit, { author: this.author, ...options })).then((outcome) => {
-        if (outcome.status === 'reverted') this.resetUndo();
-        return { outcome: outcome as RevertView, state: this.state() };
-      }),
+      this.durable((wb) => revertCommit(wb.repo, commit, { author: this.author, ...options })).then(
+        (outcome) => {
+          if (outcome.status === 'reverted') this.resetUndo();
+          return { outcome: outcome as RevertView, state: this.state() };
+        },
+      ),
     );
   }
 

@@ -16,13 +16,21 @@ const color = (lane: number) => COLORS[lane % COLORS.length]!;
 export interface HistoryPanelProps {
   state: WorkbookState;
   onOpenVersion(hash: string): void;
+  /** Compare that version with what is on screen. */
+  onCompare(hash: string): void;
   onBack(): void;
   onClose(): void;
 }
 
 const short = (hash: string) => hash.slice(0, 8);
 
-export function HistoryPanel({ state, onOpenVersion, onBack, onClose }: HistoryPanelProps) {
+export function HistoryPanel({
+  state,
+  onOpenVersion,
+  onCompare,
+  onBack,
+  onClose,
+}: HistoryPanelProps) {
   const [items, setItems] = useState<LogItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [scenario, setScenario] = useState('');
@@ -362,6 +370,11 @@ export function HistoryPanel({ state, onOpenVersion, onBack, onClose }: HistoryP
                 onClick={() => onOpenVersion(detail.item.hash)}
               >
                 Open this version (read-only)
+              </button>
+            )}
+            {!detail.isHead && (
+              <button type="button" className="btn" onClick={() => onCompare(detail.item.hash)}>
+                Compare with what&apos;s on screen
               </button>
             )}
           </div>

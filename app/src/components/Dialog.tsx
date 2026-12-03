@@ -17,7 +17,18 @@ export interface DialogProps {
 }
 
 /** A modal built on the native <dialog>, which traps focus and closes on Escape. */
-export function Dialog({ open, title, children, confirmLabel, cancelLabel = 'Cancel', danger, busy, secondary, onConfirm, onCancel }: DialogProps) {
+export function Dialog({
+  open,
+  title,
+  children,
+  confirmLabel,
+  cancelLabel = 'Cancel',
+  danger,
+  busy,
+  secondary,
+  onConfirm,
+  onCancel,
+}: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   // Several dialogs can be on a page at once; each title needs its own id.
   const titleId = useId();
@@ -33,7 +44,11 @@ export function Dialog({ open, title, children, confirmLabel, cancelLabel = 'Can
       ref={ref}
       aria-labelledby={titleId}
       className="m-auto max-w-md rounded-lg border p-0 backdrop:bg-black/40"
-      style={{ background: 'var(--surface)', color: 'var(--ink)', borderColor: 'var(--line-strong)' }}
+      style={{
+        background: 'var(--surface)',
+        color: 'var(--ink)',
+        borderColor: 'var(--line-strong)',
+      }}
       onCancel={(e) => {
         e.preventDefault();
         onCancel();
@@ -58,11 +73,21 @@ export function Dialog({ open, title, children, confirmLabel, cancelLabel = 'Can
             {cancelLabel}
           </button>
           {secondary && (
-            <button type="button" className={`btn${secondary.danger ? ' btn-danger' : ''}`} disabled={busy} onClick={secondary.onClick}>
+            <button
+              type="button"
+              className={`btn${secondary.danger ? ' btn-danger' : ''}`}
+              disabled={busy}
+              onClick={secondary.onClick}
+            >
               {secondary.label}
             </button>
           )}
-          <button type="submit" className={`btn ${danger ? 'btn-danger' : 'btn-primary'}`} disabled={busy} autoFocus>
+          <button
+            type="submit"
+            className={`btn ${danger ? 'btn-danger' : 'btn-primary'}`}
+            disabled={busy}
+            autoFocus
+          >
             {confirmLabel}
           </button>
         </div>

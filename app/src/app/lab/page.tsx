@@ -18,7 +18,7 @@ export default function LabPage() {
   const [ready, setReady] = useState(false);
 
   const refresh = useCallback(async (next: WorkbookState) => {
-      setState(next);
+    setState(next);
     const sheet = await engine.getSheet(next.sheets[0]!.id, { row0: 0, row1: 0, col0: 0, col1: 0 });
     const cell = sheet.cells[0];
     setA1(cell?.input ?? '');
@@ -27,7 +27,7 @@ export default function LabPage() {
   }, []);
 
   useEffect(() => {
-      (async () => {
+    (async () => {
       try {
         await engine.setAuthor({ name: 'Lab' });
         const existing = (await engine.listWorkbooks()).find((w) => w.name === 'Lab workbook');
@@ -59,13 +59,15 @@ export default function LabPage() {
       <header>
         <h1 className="text-2xl font-semibold">Engine lab</h1>
         <p style={{ color: 'var(--muted)' }}>
-          Edit A1, save a version, then reload the page. Everything comes back from this browser&apos;s storage.
+          Edit A1, save a version, then reload the page. Everything comes back from this
+          browser&apos;s storage.
         </p>
       </header>
 
       {state && (
         <section aria-label="Workbook status" className="font-figures text-sm" data-testid="status">
-          Scenario (branch): {state.head.kind === 'branch' ? state.head.name : 'viewing an old version'} ·{' '}
+          Scenario (branch):{' '}
+          {state.head.kind === 'branch' ? state.head.name : 'viewing an old version'} ·{' '}
           {state.dirty ? 'Unsaved changes' : 'All changes saved as a version'}
         </section>
       )}
@@ -75,7 +77,9 @@ export default function LabPage() {
         onSubmit={(e) => {
           e.preventDefault();
           void act(async () => {
-            const result = await engine.setCells(state!.sheets[0]!.id, [{ row: 0, col: 0, input: a1 }]);
+            const result = await engine.setCells(state!.sheets[0]!.id, [
+              { row: 0, col: 0, input: a1 },
+            ]);
             if (result.rejected.length > 0) throw new Error(result.rejected[0]!.message);
             return engine.flush().then((s) => s ?? result.state);
           });
