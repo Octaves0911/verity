@@ -10,8 +10,10 @@ const MAX_NAME_LENGTH = 100;
  * names unambiguous and safe to display.
  */
 export function validateBranchName(name: string): string | null {
-  if (name.trim() !== name || name.length === 0) return 'Name cannot be empty or start or end with a space';
-  if (name.length > MAX_NAME_LENGTH) return `Name cannot be longer than ${MAX_NAME_LENGTH} characters`;
+  if (name.trim() !== name || name.length === 0)
+    return 'Name cannot be empty or start or end with a space';
+  if (name.length > MAX_NAME_LENGTH)
+    return `Name cannot be longer than ${MAX_NAME_LENGTH} characters`;
   if (!/^[\p{L}\p{N}]/u.test(name)) return 'Name must start with a letter or number';
   if (/[\p{Cc}~^:?*[\]\\]/u.test(name)) return 'Name contains a character that is not allowed';
   if (name.includes('..') || name.endsWith('/') || name.endsWith('.')) {
@@ -98,7 +100,10 @@ export function deleteBranch(repo: Repo, name: string, options: DeleteBranchOpti
   const tip = repo.refs.branches[name];
   if (tip === undefined) throw new RepoError('BRANCH_NOT_FOUND', `Scenario not found: ${name}`);
   if (head.kind === 'branch' && head.name === name) {
-    throw new RepoError('CANNOT_DELETE_CURRENT', 'Switch to another scenario before deleting this one');
+    throw new RepoError(
+      'CANNOT_DELETE_CURRENT',
+      'Switch to another scenario before deleting this one',
+    );
   }
   if (name === repo.refs.defaultBranch) {
     throw new RepoError('CANNOT_DELETE_CURRENT', 'The main scenario cannot be deleted');

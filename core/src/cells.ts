@@ -75,7 +75,11 @@ export interface CellHashEdit {
  * edited cell are rewritten. Empty rows and buckets are removed, so equal contents always give
  * equal hashes.
  */
-export function updateBuckets(store: ObjectStore, buckets: Buckets, edits: CellHashEdit[]): Buckets {
+export function updateBuckets(
+  store: ObjectStore,
+  buckets: Buckets,
+  edits: CellHashEdit[],
+): Buckets {
   const byRow = new Map<RowId, Map<ColId, Hash | null>>();
   for (const edit of edits) {
     let cols = byRow.get(edit.rowId);
@@ -116,7 +120,11 @@ export function buildBuckets(store: ObjectStore, entries: Iterable<CellHashEntry
 }
 
 /** Removes every cell in the given rows. Only the affected buckets are touched. */
-export function dropRowCells(store: ObjectStore, buckets: Buckets, rowIds: Iterable<RowId>): Buckets {
+export function dropRowCells(
+  store: ObjectStore,
+  buckets: Buckets,
+  rowIds: Iterable<RowId>,
+): Buckets {
   const byBucket = new Map<string, RowId[]>();
   for (const rowId of rowIds) {
     const key = bucketOf(rowId);
@@ -150,7 +158,9 @@ export function dropColCells(store: ObjectStore, buckets: Buckets, colIds: Set<C
     let changed = false;
     for (const [rowId, rowHash] of Object.entries(rows)) {
       const cells = getTyped(store, rowHash, 'row').cells;
-      const kept = Object.fromEntries(Object.entries(cells).filter(([colId]) => !colIds.has(colId)));
+      const kept = Object.fromEntries(
+        Object.entries(cells).filter(([colId]) => !colIds.has(colId)),
+      );
       if (Object.keys(kept).length === Object.keys(cells).length) continue;
       changed = true;
       if (Object.keys(kept).length === 0) delete rows[rowId];

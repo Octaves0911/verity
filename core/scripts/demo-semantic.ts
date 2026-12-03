@@ -67,8 +67,13 @@ const show = (v: CalcValue) => (typeof v === 'object' && v !== null ? v.error : 
 const result = semanticDiff(store, before, after);
 console.log('Planned hires 2 -> 5. What moved:\n');
 for (const c of result.changes) {
-  const pct = c.percent === null ? '' : `  (${c.percent >= 0 ? '+' : ''}${(c.percent * 100).toFixed(1)}%)`;
+  const pct =
+    c.percent === null ? '' : `  (${c.percent >= 0 ? '+' : ''}${(c.percent * 100).toFixed(1)}%)`;
   const tag = c.edited ? 'edited    ' : `downstream ${c.depth}`;
-  console.log(`  ${tag}  ${nameOf(c.rowId).padEnd(18)} ${show(c.before)} -> ${show(c.after)}${pct}`);
+  console.log(
+    `  ${tag}  ${nameOf(c.rowId).padEnd(18)} ${show(c.before)} -> ${show(c.after)}${pct}`,
+  );
 }
-console.log(`\n${result.counts.changed} cells changed (${result.counts.edited} edited, ${result.counts.downstream} downstream).`);
+console.log(
+  `\n${result.counts.changed} cells changed (${result.counts.edited} edited, ${result.counts.downstream} downstream).`,
+);

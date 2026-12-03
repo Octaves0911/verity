@@ -70,7 +70,9 @@ describe('mergeBranch', () => {
     expect(valueAt(f, 0, 0)).toBe(111);
     expect(valueAt(f, 3, 1)).toBe(222);
     expect(verifyIntegrity(f.repo).ok).toBe(true);
-    expect(log(f.repo.store, outcome.commit).map((e) => e.commit.message)).toContain('plan: change');
+    expect(log(f.repo.store, outcome.commit).map((e) => e.commit.message)).toContain(
+      'plan: change',
+    );
   });
 
   it('stops at conflicts without changing anything, then completes once they are settled', () => {
@@ -83,7 +85,10 @@ describe('mergeBranch', () => {
     expect(open.result.unresolved).toBe(1);
 
     const id = open.result.conflicts[0]!.id;
-    const done = mergeBranch(f.repo, 'plan', { author: alice, resolutions: { [id]: { choice: 'theirs' } } });
+    const done = mergeBranch(f.repo, 'plan', {
+      author: alice,
+      resolutions: { [id]: { choice: 'theirs' } },
+    });
     expect(done.status).toBe('merged');
     expect(valueAt(f, 0, 0)).toBe(222);
     expect(getCommit(f.repo.store, headCommitHash(f.repo)).parents).toHaveLength(2);
@@ -156,9 +161,9 @@ describe('mergeBranch', () => {
 describe('common ancestors', () => {
   it('finds the single nearest ancestor', () => {
     const f = diverged();
-    expect(lowestCommonAncestors(f.repo.store, headCommitHash(f.repo), f.repo.refs.branches.plan!)).toEqual([
-      f.firstCommit,
-    ]);
+    expect(
+      lowestCommonAncestors(f.repo.store, headCommitHash(f.repo), f.repo.refs.branches.plan!),
+    ).toEqual([f.firstCommit]);
   });
 
   it('finds two ancestors after criss-cross merges, and still merges cleanly', () => {

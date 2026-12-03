@@ -52,11 +52,13 @@ const refNodeArb: fc.Arbitrary<FormulaNode> = sheetChoiceArb.chain((sheet) =>
 );
 
 const rangeNodeArb: fc.Arbitrary<FormulaNode> = sheetChoiceArb.chain((sheet) =>
-  fc.tuple(cellRefArb(sheet ?? budget), cellRefArb(sheet ?? budget)).map(([from, to]) =>
-    sheet
-      ? { t: 'range' as const, sheet: sheet.id, from, to }
-      : { t: 'range' as const, from, to },
-  ),
+  fc
+    .tuple(cellRefArb(sheet ?? budget), cellRefArb(sheet ?? budget))
+    .map(([from, to]) =>
+      sheet
+        ? { t: 'range' as const, sheet: sheet.id, from, to }
+        : { t: 'range' as const, from, to },
+    ),
 );
 
 const lineNodeArb: fc.Arbitrary<FormulaNode> = fc
@@ -219,10 +221,7 @@ describe('formula property tests', () => {
     snap = insertRows(store, snap, budget.id, 0, ['AAAAAAAAAAAAAAAAAAAAAAAAAA']);
     const edited = getSheet(store, snap, budget.id);
     const ctx = createFormulaContext(
-      [
-        { id: budget.id, name: budget.name, rows: edited.rows, cols: edited.cols },
-        mySheet,
-      ],
+      [{ id: budget.id, name: budget.name, rows: edited.rows, cols: edited.cols }, mySheet],
       budget.id,
     );
     expect(renderFormula(ast.ast, ctx)).toBe('=B5*C3');

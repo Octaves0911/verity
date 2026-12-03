@@ -105,7 +105,13 @@ export class DependencyGraph {
     const c = sheet.colIndex.get(ref.from.col);
     const d = sheet.colIndex.get(ref.to.col);
     if (a === undefined || b === undefined || c === undefined || d === undefined) return null;
-    return { sheet: ref.sheet, r0: Math.min(a, b), r1: Math.max(a, b), c0: Math.min(c, d), c1: Math.max(c, d) };
+    return {
+      sheet: ref.sheet,
+      r0: Math.min(a, b),
+      r1: Math.max(a, b),
+      c0: Math.min(c, d),
+      c1: Math.max(c, d),
+    };
   }
 
   isFormulaCell(addr: CellAddr): boolean {
@@ -135,7 +141,13 @@ export class DependencyGraph {
     const c = sheet?.colIndex.get(addr.col);
     if (r !== undefined && c !== undefined) {
       for (const { rect, formula } of this.ranges) {
-        if (rect.sheet === addr.sheet && r >= rect.r0 && r <= rect.r1 && c >= rect.c0 && c <= rect.c1) {
+        if (
+          rect.sheet === addr.sheet &&
+          r >= rect.r0 &&
+          r <= rect.r1 &&
+          c >= rect.c0 &&
+          c <= rect.c1
+        ) {
           found.add(formula);
         }
       }
@@ -171,7 +183,10 @@ export class DependencyGraph {
    * Cells that `start` depends on, directly or through other formulas. Ranges are expanded into
    * their cells, up to `limit` cells in total.
    */
-  precedentsOf(start: CellAddr, options: { maxDepth?: number; limit?: number } = {}): Map<string, Reached> {
+  precedentsOf(
+    start: CellAddr,
+    options: { maxDepth?: number; limit?: number } = {},
+  ): Map<string, Reached> {
     const maxDepth = options.maxDepth ?? Infinity;
     const limit = options.limit ?? 10_000;
     const reached = new Map<string, Reached>();

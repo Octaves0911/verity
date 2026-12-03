@@ -63,7 +63,11 @@ export function applyOp(store: ObjectStore, snap: Hash, op: Op, newId: () => str
   const sheetIds = snapshot.sheetOrder;
 
   if (op.kind === 'addSheet') {
-    return addSheet(store, snap, createSheetData(`Sheet ${op.n}`, 1 + (op.a % 4), 1 + (op.b % 4), newId));
+    return addSheet(
+      store,
+      snap,
+      createSheetData(`Sheet ${op.n}`, 1 + (op.a % 4), 1 + (op.b % 4), newId),
+    );
   }
   if (sheetIds.length === 0) return snap;
   const sheetId = sheetIds[op.sheet % sheetIds.length]!;
@@ -103,7 +107,9 @@ export function applyOp(store: ObjectStore, snap: Hash, op: Op, newId: () => str
     case 'delC': {
       if (axis.length === 0) return snap;
       const id = axis[op.a % axis.length]!;
-      return isRow ? deleteRows(store, snap, sheetId, [id]) : deleteCols(store, snap, sheetId, [id]);
+      return isRow
+        ? deleteRows(store, snap, sheetId, [id])
+        : deleteCols(store, snap, sheetId, [id]);
     }
     case 'movR':
     case 'movC': {

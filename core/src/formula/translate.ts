@@ -9,10 +9,16 @@ const REF_ERROR: FormulaNode = { t: 'err', v: '#REF!' };
  *
  * Positions are looked up in `ctx`, so this works on the sheet layout at the time of the copy.
  */
-export function translateFormula(ast: FormulaNode, ctx: FormulaContext, dRow: number, dCol: number): FormulaNode {
+export function translateFormula(
+  ast: FormulaNode,
+  ctx: FormulaContext,
+  dRow: number,
+  dCol: number,
+): FormulaNode {
   if (dRow === 0 && dCol === 0) return ast;
 
-  const sheetFor = (id: string | undefined): IndexedSheet | undefined => ctx.sheetById(id ?? ctx.currentSheetId);
+  const sheetFor = (id: string | undefined): IndexedSheet | undefined =>
+    ctx.sheetById(id ?? ctx.currentSheetId);
   const moveCell = (sheet: IndexedSheet, ref: CellRef): CellRef | null => {
     const r = sheet.rowIndex.get(ref.row);
     const c = sheet.colIndex.get(ref.col);

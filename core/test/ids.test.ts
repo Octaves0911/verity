@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  createIdGenerator,
-  createSequentialIdGenerator,
-  isValidId,
-  newId,
-} from '../src/index';
+import { createIdGenerator, createSequentialIdGenerator, isValidId, newId } from '../src/index';
 
 describe('ids', () => {
   it('generates valid, unique, increasing IDs', () => {

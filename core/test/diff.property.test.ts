@@ -13,13 +13,7 @@ import {
   writeWorkbook,
 } from '../src/index';
 import { workbookArb } from './arbitraries';
-import {
-  applyOps,
-  INSERT_DELETE_KINDS,
-  opArb,
-  STRUCTURE_KINDS,
-  type OpKind,
-} from './diff-helpers';
+import { applyOps, INSERT_DELETE_KINDS, opArb, STRUCTURE_KINDS, type OpKind } from './diff-helpers';
 
 const ALL_KINDS: OpKind[] = [
   'setCell',
@@ -145,22 +139,26 @@ describe('diff properties', () => {
 
   it('structure-only edits never report inserted or deleted IDs that are not real', () => {
     fc.assert(
-      fc.property(workbookArb, fc.array(opArb(STRUCTURE_KINDS), { maxLength: 12 }), (workbook, ops) => {
-        const store = new MemoryObjectStore();
-        const a = writeWorkbook(store, workbook);
-        const b = applyOps(store, a, ops, createSequentialIdGenerator('S'));
-        for (const sheet of diffSnapshots(store, a, b).sheets) {
-          if (sheet.kind !== 'modified') continue;
-          for (const axis of [sheet.rows, sheet.cols]) {
-            if (!axis) continue;
-            const before = new Set(axis.before);
-            const after = new Set(axis.after);
-            expect(axis.inserted.every((id) => !before.has(id) && after.has(id))).toBe(true);
-            expect(axis.deleted.every((id) => before.has(id) && !after.has(id))).toBe(true);
-            expect(axis.moved.every((id) => before.has(id) && after.has(id))).toBe(true);
+      fc.property(
+        workbookArb,
+        fc.array(opArb(STRUCTURE_KINDS), { maxLength: 12 }),
+        (workbook, ops) => {
+          const store = new MemoryObjectStore();
+          const a = writeWorkbook(store, workbook);
+          const b = applyOps(store, a, ops, createSequentialIdGenerator('S'));
+          for (const sheet of diffSnapshots(store, a, b).sheets) {
+            if (sheet.kind !== 'modified') continue;
+            for (const axis of [sheet.rows, sheet.cols]) {
+              if (!axis) continue;
+              const before = new Set(axis.before);
+              const after = new Set(axis.after);
+              expect(axis.inserted.every((id) => !before.has(id) && after.has(id))).toBe(true);
+              expect(axis.deleted.every((id) => before.has(id) && !after.has(id))).toBe(true);
+              expect(axis.moved.every((id) => before.has(id) && after.has(id))).toBe(true);
+            }
           }
-        }
-      }),
+        },
+      ),
       { numRuns: 300 },
     );
   });

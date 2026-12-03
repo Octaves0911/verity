@@ -127,8 +127,14 @@ export function mergeSheets(ctx: MergeContext, base: Sheet, ours: Sheet, theirs:
   }
 
   /* What each side deleted and which cells each side changed */
-  const deletedRows = { ours: deletedIds(base.rows, ours.rows), theirs: deletedIds(base.rows, theirs.rows) };
-  const deletedCols = { ours: deletedIds(base.cols, ours.cols), theirs: deletedIds(base.cols, theirs.cols) };
+  const deletedRows = {
+    ours: deletedIds(base.rows, ours.rows),
+    theirs: deletedIds(base.rows, theirs.rows),
+  };
+  const deletedCols = {
+    ours: deletedIds(base.cols, ours.cols),
+    theirs: deletedIds(base.cols, theirs.cols),
+  };
   const changes = {
     ours: diffBuckets(store, base.buckets, ours.buckets),
     theirs: diffBuckets(store, base.buckets, theirs.buckets),
@@ -163,9 +169,9 @@ export function mergeSheets(ctx: MergeContext, base: Sheet, ours: Sheet, theirs:
           sheetId,
           axisId,
           deletedBy: deleter,
-          editedCells: edited.get(axisId)!.sort((x, y) =>
-            cellKey(x.rowId, x.colId) < cellKey(y.rowId, y.colId) ? -1 : 1,
-          ),
+          editedCells: edited
+            .get(axisId)!
+            .sort((x, y) => (cellKey(x.rowId, x.colId) < cellKey(y.rowId, y.colId) ? -1 : 1)),
         });
         if (keepAfterEditDelete(resolution, deleter)) kept.add(axisId);
       }
@@ -259,11 +265,12 @@ export function mergeSheets(ctx: MergeContext, base: Sheet, ours: Sheet, theirs:
     // Remember formulas that a side wrote, to look for references the other side deleted.
     const resultCell = readCell(result);
     if (resultCell?.formula !== undefined && !sameJson(resultCell.formula, readCell(b)?.formula)) {
-      const author: Side | null = sameJson(resultCell.formula, readCell(entry.ours)?.formula) && entry.oursChanged
-        ? 'ours'
-        : entry.theirsChanged && sameJson(resultCell.formula, readCell(entry.theirs)?.formula)
-          ? 'theirs'
-          : null;
+      const author: Side | null =
+        sameJson(resultCell.formula, readCell(entry.ours)?.formula) && entry.oursChanged
+          ? 'ours'
+          : entry.theirsChanged && sameJson(resultCell.formula, readCell(entry.theirs)?.formula)
+            ? 'theirs'
+            : null;
       if (author) ctx.candidates.push({ sheetId, rowId, colId, author });
     }
   }

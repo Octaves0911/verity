@@ -29,7 +29,11 @@ function cellAt(result: ImportResult, sheetIndex: number, address: string) {
   return sheet.cells[cellKey(sheet.rows[r]!, sheet.cols[col]!)];
 }
 
-function formulaText(result: ImportResult, sheetIndex: number, address: string): string | undefined {
+function formulaText(
+  result: ImportResult,
+  sheetIndex: number,
+  address: string,
+): string | undefined {
   const cell = cellAt(result, sheetIndex, address);
   if (cell?.formula === undefined) return undefined;
   const ctx = createFormulaContext(result.workbook.sheets, result.workbook.sheets[sheetIndex]!.id);
@@ -56,7 +60,11 @@ function runwayFixture(extra: Partial<Parameters<typeof buildXlsx>[0]> = {}) {
         sheetData: [
           row(1, [c.s('A1', 0), c.s('B1', 1), c.s('C1', 2)]),
           row(2, [c.n('A2', 1), c.n('B2', 100000), c.n('C2', 8000)]),
-          row(3, [c.n('A3', 2), c.f('B3', 'B2-C2', 92000, ' t="shared" ref="B3:B5" si="0"'), c.n('C3', 8000)]),
+          row(3, [
+            c.n('A3', 2),
+            c.f('B3', 'B2-C2', 92000, ' t="shared" ref="B3:B5" si="0"'),
+            c.n('C3', 8000),
+          ]),
           row(4, [c.n('A4', 3), c.shared('B4', 0, 84000), c.n('C4', 8000)]),
           row(5, [c.n('A5', 4), c.shared('B5', 0, 76000), c.n('C5', 8000)]),
           row(6, [c.s('A6', 3), c.f('B6', 'ROUND(B2/AVERAGE(C2:C5),0)', 13)]),
@@ -106,7 +114,9 @@ describe('importXlsx: content', () => {
       B1: { t: 's', v: 'check', c: [{ a: 'Aman', t: 'Is this right?' }] as XLSX.Comments },
     };
     XLSX.utils.book_append_sheet(wb, ws, 'S');
-    const bytes = new Uint8Array(XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer);
+    const bytes = new Uint8Array(
+      XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer,
+    );
     const result = importXlsx(bytes, { newId: ids() });
     expect(cellAt(result, 0, 'A1')).toEqual({ value: 0.25, format: '0%' });
     expect(cellAt(result, 0, 'B1')).toEqual({ value: 'check', note: 'Is this right?' });
@@ -114,7 +124,12 @@ describe('importXlsx: content', () => {
 
   it('imports named ranges and constants, and skips the ones it cannot use', () => {
     const file = buildXlsx({
-      sheets: [{ name: 'Inputs', sheetData: row(1, [c.n('A1', 1), c.n('A2', 2), c.f('B1', 'SUM(prices)*rate', 0.3)]) }],
+      sheets: [
+        {
+          name: 'Inputs',
+          sheetData: row(1, [c.n('A1', 1), c.n('A2', 2), c.f('B1', 'SUM(prices)*rate', 0.3)]),
+        },
+      ],
       definedNames: [
         { name: 'prices', ref: 'Inputs!$A$1:$A$2' },
         { name: 'rate', ref: '0.1' },
@@ -136,7 +151,17 @@ describe('importXlsx: content', () => {
 
   it('imports text that looks like a number as text, and stores error values', () => {
     const file = buildXlsx({
-      sheets: [{ name: 'S', sheetData: row(1, [c.str('A1', '00123'), c.str('A2', 'TRUE'), c.b('A3', true), c.e('A4', '#N/A')]) }],
+      sheets: [
+        {
+          name: 'S',
+          sheetData: row(1, [
+            c.str('A1', '00123'),
+            c.str('A2', 'TRUE'),
+            c.b('A3', true),
+            c.e('A4', '#N/A'),
+          ]),
+        },
+      ],
     });
     const result = importXlsx(file, { newId: ids() });
     expect(cellAt(result, 0, 'A1')).toEqual({ value: '00123' });
@@ -177,7 +202,12 @@ describe('importXlsx: what it reports instead of dropping silently', () => {
       'array-formula': 1,
     });
     const external = result.report.issues.find((i) => i.kind === 'external-link')!;
-    expect(external).toMatchObject({ sheet: 'S', cell: 'A2', detail: '=[1]Other!A1', severity: 'warning' });
+    expect(external).toMatchObject({
+      sheet: 'S',
+      cell: 'A2',
+      detail: '=[1]Other!A1',
+      severity: 'warning',
+    });
   });
 
   it('reports macros, charts, pivot tables, images, tables and data connections', () => {
@@ -231,7 +261,17 @@ describe('importXlsx: what it reports instead of dropping silently', () => {
 
   it('reports formulas whose recalculated value differs from what Excel saved', () => {
     const file = buildXlsx({
-      sheets: [{ name: 'S', sheetData: row(1, [c.n('A1', 2), c.f('B1', 'A1*10', 999), c.f('C1', 'A1*10', 20), c.f('D1', 'NOW()', 1)]) }],
+      sheets: [
+        {
+          name: 'S',
+          sheetData: row(1, [
+            c.n('A1', 2),
+            c.f('B1', 'A1*10', 999),
+            c.f('C1', 'A1*10', 20),
+            c.f('D1', 'NOW()', 1),
+          ]),
+        },
+      ],
     });
     const result = importXlsx(file, { newId: ids() });
     expect(result.report.issueCounts['value-differs']).toBe(1);
@@ -243,8 +283,12 @@ describe('importXlsx: what it reports instead of dropping silently', () => {
   });
 
   it('caps the number of listed issues but keeps the full count', () => {
-    const cells = Array.from({ length: 250 }, (_, i) => row(i + 1, [c.f(`A${i + 1}`, 'Table1[X]', i)])).join('');
-    const result = importXlsx(buildXlsx({ sheets: [{ name: 'S', sheetData: cells }] }), { newId: ids() });
+    const cells = Array.from({ length: 250 }, (_, i) =>
+      row(i + 1, [c.f(`A${i + 1}`, 'Table1[X]', i)]),
+    ).join('');
+    const result = importXlsx(buildXlsx({ sheets: [{ name: 'S', sheetData: cells }] }), {
+      newId: ids(),
+    });
     expect(result.report.issueCounts['structured-reference']).toBe(250);
     expect(result.report.issues.filter((i) => i.kind === 'structured-reference')).toHaveLength(200);
   });
@@ -261,24 +305,36 @@ describe('import limits and bad files', () => {
   };
 
   it('rejects files over the size limit before reading them', () => {
-    expect(code(() => importXlsx(runwayFixture(), { limits: { maxFileBytes: 100 } }))).toBe('FILE_TOO_LARGE');
+    expect(code(() => importXlsx(runwayFixture(), { limits: { maxFileBytes: 100 } }))).toBe(
+      'FILE_TOO_LARGE',
+    );
   });
 
   it('rejects archives that unpack to far more than their size (zip bombs)', () => {
     const zeros = new Uint8Array(20 * 1024 * 1024);
     const file = runwayFixture({ extraParts: { 'xl/padding.bin': zeros } });
     expect(file.length).toBeLessThan(1024 * 1024);
-    expect(code(() => importXlsx(file, { limits: { maxUnpackedBytes: 10 * 1024 * 1024 } }))).toBe('SUSPICIOUS_COMPRESSION');
+    expect(code(() => importXlsx(file, { limits: { maxUnpackedBytes: 10 * 1024 * 1024 } }))).toBe(
+      'SUSPICIOUS_COMPRESSION',
+    );
   });
 
   it('rejects workbooks with too many cells', () => {
-    expect(code(() => importXlsx(runwayFixture(), { limits: { maxCells: 5 } }))).toBe('TOO_MANY_CELLS');
+    expect(code(() => importXlsx(runwayFixture(), { limits: { maxCells: 5 } }))).toBe(
+      'TOO_MANY_CELLS',
+    );
   });
 
   it('rejects files that are not workbooks, with a clear message', () => {
-    expect(code(() => importXlsx(new TextEncoder().encode('not a zip at all')))).toBe('CORRUPT_FILE');
-    expect(code(() => importFile('old.xls', new Uint8Array([0xd0, 0xcf, 0x11, 0xe0])))).toBe('UNSUPPORTED_FILE');
-    expect(code(() => importFile('fake.xlsx', new TextEncoder().encode('a,b')))).toBe('CORRUPT_FILE');
+    expect(code(() => importXlsx(new TextEncoder().encode('not a zip at all')))).toBe(
+      'CORRUPT_FILE',
+    );
+    expect(code(() => importFile('old.xls', new Uint8Array([0xd0, 0xcf, 0x11, 0xe0])))).toBe(
+      'UNSUPPORTED_FILE',
+    );
+    expect(code(() => importFile('fake.xlsx', new TextEncoder().encode('a,b')))).toBe(
+      'CORRUPT_FILE',
+    );
   });
 
   it('picks the format from the file', () => {
@@ -296,7 +352,14 @@ describe('exportXlsx', () => {
   }
 
   it('writes formulas with their calculated values, formats and notes', () => {
-    const m = new Model([{ name: 'Plan', rows: 5, cols: 3, cells: { A1: 10, A2: 20, A3: '=SUM(A1:A2)', B1: 'label', C1: '=A1/0' } }]);
+    const m = new Model([
+      {
+        name: 'Plan',
+        rows: 5,
+        cols: 3,
+        cells: { A1: 10, A2: 20, A3: '=SUM(A1:A2)', B1: 'label', C1: '=A1/0' },
+      },
+    ]);
     const { bytes, report } = exportXlsx(m.store, m.snapshot);
     const { ws } = exportedSheet(bytes, 'Plan');
     expect(ws.A3).toMatchObject({ f: 'SUM(A1:A2)', v: 30, t: 'n' });
@@ -352,7 +415,18 @@ describe('exportXlsx', () => {
   });
 
   it('round-trips tricky text exactly', () => {
-    const tricky = ['', ' padded ', 'line\nbreak', '<&>"\'', 'emoji 📈', '_x0041_', 'a_x005f_b', '=not a formula', '00123', 'TRUE'];
+    const tricky = [
+      '',
+      ' padded ',
+      'line\nbreak',
+      '<&>"\'',
+      'emoji 📈',
+      '_x0041_',
+      'a_x005f_b',
+      '=not a formula',
+      '00123',
+      'TRUE',
+    ];
     const workbook: WorkbookData = {
       sheets: [
         {
@@ -367,10 +441,14 @@ describe('exportXlsx', () => {
       settings: {},
     };
     const sheet = workbook.sheets[0]!;
-    tricky.forEach((text, i) => (sheet.cells[cellKey(sheet.rows[i]!, sheet.cols[0]!)] = { value: text }));
+    tricky.forEach(
+      (text, i) => (sheet.cells[cellKey(sheet.rows[i]!, sheet.cols[0]!)] = { value: text }),
+    );
     const store = new MemoryObjectStore();
     const { bytes } = exportXlsx(store, writeWorkbook(store, workbook));
     const back = importXlsx(bytes, { newId: ids() });
-    tricky.forEach((text, i) => expect(cellAt(back, 0, `A${i + 1}`), JSON.stringify(text)).toEqual({ value: text }));
+    tricky.forEach((text, i) =>
+      expect(cellAt(back, 0, `A${i + 1}`), JSON.stringify(text)).toEqual({ value: text }),
+    );
   });
 });

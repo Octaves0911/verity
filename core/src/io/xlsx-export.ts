@@ -38,7 +38,10 @@ const EXCEL_MAX_SHEET_NAME = 31;
 export function excelSheetNames(names: string[]): string[] {
   const used = new Set<string>();
   return names.map((name) => {
-    let base = name.replace(/[[\]:*?/\\]/g, '_').replace(/^'+|'+$/g, '').trim();
+    let base = name
+      .replace(/[[\]:*?/\\]/g, '_')
+      .replace(/^'+|'+$/g, '')
+      .trim();
     if (base === '') base = 'Sheet';
     if (base.toLowerCase() === 'history') base = 'History_';
     base = base.slice(0, EXCEL_MAX_SHEET_NAME);
@@ -141,7 +144,13 @@ export function exportXlsx(store: ObjectStore, snapshotHash: Hash): XlsxExport {
     if (def.kind === 'value') {
       const v = def.value;
       const ref =
-        typeof v === 'string' ? `"${v.replace(/"/g, '""')}"` : typeof v === 'boolean' ? (v ? 'TRUE' : 'FALSE') : String(v ?? 0);
+        typeof v === 'string'
+          ? `"${v.replace(/"/g, '""')}"`
+          : typeof v === 'boolean'
+            ? v
+              ? 'TRUE'
+              : 'FALSE'
+            : String(v ?? 0);
       definedNames.push({ Name: name, Ref: ref });
       continue;
     }
@@ -161,6 +170,11 @@ export function exportXlsx(store: ObjectStore, snapshotHash: Hash): XlsxExport {
   wb.Props = { Application: 'Verity' } as XLSX.FullProperties;
 
   // Shared strings: SheetJS reads escaped text back correctly from the string table, not inline.
-  const out = XLSX.write(wb, { type: 'array', bookType: 'xlsx', compression: true, bookSST: true }) as ArrayBuffer;
+  const out = XLSX.write(wb, {
+    type: 'array',
+    bookType: 'xlsx',
+    compression: true,
+    bookSST: true,
+  }) as ArrayBuffer;
   return { bytes: new Uint8Array(out), report };
 }

@@ -89,7 +89,15 @@ function diffSheetObjects(
     });
   }
   cells.sort((p, q) =>
-    p.rowId !== q.rowId ? (p.rowId < q.rowId ? -1 : 1) : p.colId < q.colId ? -1 : p.colId > q.colId ? 1 : 0,
+    p.rowId !== q.rowId
+      ? p.rowId < q.rowId
+        ? -1
+        : 1
+      : p.colId < q.colId
+        ? -1
+        : p.colId > q.colId
+          ? 1
+          : 0,
   );
 
   if (!rows && !cols && !name && cells.length === 0) return null;
@@ -117,19 +125,14 @@ export function diffSnapshots(store: ObjectStore, before: Hash, after: Hash): Wo
     } else if (x === undefined && y !== undefined) {
       sheets.push({ kind: 'added', sheetId, sheet: readSheet(store, y) });
     } else if (x !== undefined && y !== undefined) {
-      const change = diffSheetObjects(
-        store,
-        x,
-        y,
-        loadSheet(store, x),
-        loadSheet(store, y),
-      );
+      const change = diffSheetObjects(store, x, y, loadSheet(store, x), loadSheet(store, y));
       if (change) sheets.push(change);
     }
   }
 
   const orderChanged =
-    a.sheetOrder.length !== b.sheetOrder.length || a.sheetOrder.some((id, i) => id !== b.sheetOrder[i]);
+    a.sheetOrder.length !== b.sheetOrder.length ||
+    a.sheetOrder.some((id, i) => id !== b.sheetOrder[i]);
 
   return {
     sheetOrder: orderChanged ? { before: [...a.sheetOrder], after: [...b.sheetOrder] } : null,

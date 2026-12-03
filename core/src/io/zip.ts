@@ -13,7 +13,13 @@ const MAX_COMMENT = 0xffff;
 
 /** True when the bytes start like a zip archive (.xlsx files are zip archives). */
 export function looksLikeZip(bytes: Uint8Array): boolean {
-  return bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04;
+  return (
+    bytes.length >= 4 &&
+    bytes[0] === 0x50 &&
+    bytes[1] === 0x4b &&
+    bytes[2] === 0x03 &&
+    bytes[3] === 0x04
+  );
 }
 
 /**
@@ -34,7 +40,8 @@ export function readZipDirectory(bytes: Uint8Array): ZipEntryInfo[] {
       break;
     }
   }
-  if (eocd < 0) throw new ImportError('CORRUPT_FILE', 'The file is not a readable .xlsx (zip) archive');
+  if (eocd < 0)
+    throw new ImportError('CORRUPT_FILE', 'The file is not a readable .xlsx (zip) archive');
 
   const count = view.getUint16(eocd + 10, true);
   const size = view.getUint32(eocd + 12, true);

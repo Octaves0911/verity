@@ -179,8 +179,14 @@ describe('whole columns and rows', () => {
   });
 
   it('rejects columns and rows outside the sheet', () => {
-    expect(parseFormula('=SUM(A:ZZ)', ctx)).toMatchObject({ ok: false, error: expect.stringMatching(/outside/) });
-    expect(parseFormula('=SUM(1:999)', ctx)).toMatchObject({ ok: false, error: expect.stringMatching(/outside/) });
+    expect(parseFormula('=SUM(A:ZZ)', ctx)).toMatchObject({
+      ok: false,
+      error: expect.stringMatching(/outside/),
+    });
+    expect(parseFormula('=SUM(1:999)', ctx)).toMatchObject({
+      ok: false,
+      error: expect.stringMatching(/outside/),
+    });
   });
 
   it('does not confuse line ranges with cells, names or functions', () => {

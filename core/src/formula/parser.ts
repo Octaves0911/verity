@@ -3,8 +3,7 @@ import { FormulaSyntaxError, tokenize, type Token, type TokenKind } from './toke
 import type { BinaryOp, CellRef, FormulaContext, FormulaNode, IndexedSheet } from './types';
 
 export type ParseResult =
-  | { ok: true; ast: FormulaNode }
-  | { ok: false; error: string; position: number };
+  { ok: true; ast: FormulaNode } | { ok: false; error: string; position: number };
 
 /**
  * Parses spreadsheet formula text (with or without the leading "=") into an ID-based tree.
@@ -89,8 +88,7 @@ class Parser {
     }
   }
 
-  private parseComparison = (): FormulaNode =>
-    this.binaryLevel(this.parseConcat, COMPARISON);
+  private parseComparison = (): FormulaNode => this.binaryLevel(this.parseConcat, COMPARISON);
   private parseConcat = (): FormulaNode => this.binaryLevel(this.parseAdditive, ['&']);
   private parseAdditive = (): FormulaNode => this.binaryLevel(this.parseMultiplicative, ADDITIVE);
   private parseMultiplicative = (): FormulaNode =>
@@ -206,14 +204,20 @@ class Parser {
     const [left, right] = token.text.split(':') as [string, string];
     const absFrom = left.startsWith('$');
     const absTo = right.startsWith('$');
-    const marks = { ...(absFrom ? { absFrom: true as const } : {}), ...(absTo ? { absTo: true as const } : {}) };
+    const marks = {
+      ...(absFrom ? { absFrom: true as const } : {}),
+      ...(absTo ? { absTo: true as const } : {}),
+    };
     const strip = (part: string) => part.replace('$', '');
 
     if (token.kind === 'colrange') {
       const a = sheet.cols[lettersToCol(strip(left))];
       const b = sheet.cols[lettersToCol(strip(right))];
       if (a === undefined || b === undefined) {
-        throw new FormulaSyntaxError(`Columns ${token.text} are outside sheet "${sheet.name}"`, token.pos);
+        throw new FormulaSyntaxError(
+          `Columns ${token.text} are outside sheet "${sheet.name}"`,
+          token.pos,
+        );
       }
       return { t: 'cols', ...sheetField, from: a, to: b, ...marks };
     }
@@ -222,7 +226,10 @@ class Parser {
     const a = first >= 1 && first <= MAX_ROWS ? sheet.rows[first - 1] : undefined;
     const b = last >= 1 && last <= MAX_ROWS ? sheet.rows[last - 1] : undefined;
     if (a === undefined || b === undefined) {
-      throw new FormulaSyntaxError(`Rows ${token.text} are outside sheet "${sheet.name}"`, token.pos);
+      throw new FormulaSyntaxError(
+        `Rows ${token.text} are outside sheet "${sheet.name}"`,
+        token.pos,
+      );
     }
     return { t: 'rows', ...sheetField, from: a, to: b, ...marks };
   }

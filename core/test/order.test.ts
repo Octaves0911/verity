@@ -28,24 +28,42 @@ function applyListOps(list: string[], ops: ListOp[]): string[] {
 const opsArb = (tag: string): fc.Arbitrary<ListOp[]> =>
   fc.array(
     fc.oneof(
-      fc.record({ k: fc.constant('ins' as const), at: fc.nat(50), id: fc.nat(30).map((n) => `${tag}${n}`) }),
+      fc.record({
+        k: fc.constant('ins' as const),
+        at: fc.nat(50),
+        id: fc.nat(30).map((n) => `${tag}${n}`),
+      }),
       fc.record({ k: fc.constant('del' as const), at: fc.nat(50) }),
-      fc.record({ k: fc.constant('mov' as const), from: fc.nat(50), to: fc.nat(50), len: fc.nat(5) }),
+      fc.record({
+        k: fc.constant('mov' as const),
+        from: fc.nat(50),
+        to: fc.nat(50),
+        len: fc.nat(5),
+      }),
     ),
     { maxLength: 8 },
   );
 
-const baseArb = fc.integer({ min: 0, max: 12 }).map((n) => Array.from({ length: n }, (_, i) => `b${i}`));
+const baseArb = fc
+  .integer({ min: 0, max: 12 })
+  .map((n) => Array.from({ length: n }, (_, i) => `b${i}`));
 
 const merge = (base: string[], ours: string[], theirs: string[]) => {
-  const removed = new Set([...base.filter((id) => !ours.includes(id)), ...base.filter((id) => !theirs.includes(id))]);
+  const removed = new Set([
+    ...base.filter((id) => !ours.includes(id)),
+    ...base.filter((id) => !theirs.includes(id)),
+  ]);
   return mergeOrder({ base, ours, theirs, removed });
 };
 
 describe('mergeOrder', () => {
   it('merges independent inserts and keeps untouched order', () => {
     const base = ['a', 'b', 'c', 'd'];
-    const { order, moveConflicts } = merge(base, ['a', 'x', 'b', 'c', 'd'], ['a', 'b', 'c', 'y', 'd']);
+    const { order, moveConflicts } = merge(
+      base,
+      ['a', 'x', 'b', 'c', 'd'],
+      ['a', 'b', 'c', 'y', 'd'],
+    );
     expect(order).toEqual(['a', 'x', 'b', 'c', 'y', 'd']);
     expect(moveConflicts).toEqual([]);
   });
@@ -76,7 +94,13 @@ describe('mergeOrder', () => {
     const first = mergeOrder({ base, ours, theirs, removed: new Set() });
     expect(first.moveConflicts).toEqual(['a']);
     expect(first.order).toEqual(ours);
-    const second = mergeOrder({ base, ours, theirs, removed: new Set(), preferTheirs: new Set(['a']) });
+    const second = mergeOrder({
+      base,
+      ours,
+      theirs,
+      removed: new Set(),
+      preferTheirs: new Set(['a']),
+    });
     expect(second.order).toEqual(theirs);
   });
 

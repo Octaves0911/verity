@@ -239,13 +239,19 @@ describe('applying diffs', () => {
     const elsewhere = setCell(store, base, sheet.id, r, c, { value: 2 });
     expect(() => applyDiff(store, elsewhere, diff)).toThrow(DiffApplyError);
     const shifted = insertRows(store, base, sheet.id, 0, ['ZZZZZZZZZZZZZZZZZZZZZZZZZZ']);
-    const moveDiff = diffSnapshots(store, base, moveRows(store, base, sheet.id, [sheet.rows[0]!], 3));
+    const moveDiff = diffSnapshots(
+      store,
+      base,
+      moveRows(store, base, sheet.id, [sheet.rows[0]!], 3),
+    );
     expect(() => applyDiff(store, shifted, moveDiff)).toThrow(DiffApplyError);
   });
 
   it('only reads what changed: a one-cell edit in a large sheet touches few objects', () => {
     const { store, base, sheet } = setup(500, 6);
-    sheet.rows.forEach((r) => sheet.cols.forEach((c, i) => (sheet.cells[cellKey(r, c)] = { value: i })));
+    sheet.rows.forEach((r) =>
+      sheet.cols.forEach((c, i) => (sheet.cells[cellKey(r, c)] = { value: i })),
+    );
     const big = writeWorkbook(store, { ...emptyWorkbook(), sheets: [sheet] });
     const edited = setCell(store, big, sheet.id, sheet.rows[250]!, sheet.cols[3]!, { value: 'x' });
 

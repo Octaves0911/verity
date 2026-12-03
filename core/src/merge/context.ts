@@ -53,7 +53,9 @@ export function declareConflict(
   const resolution = ctx.resolutions[id] ?? null;
   if (resolution) {
     if (!ALLOWED[detail.kind].includes(resolution.choice)) {
-      throw new MergeError(`"${resolution.choice}" is not a valid way to resolve a ${detail.kind} conflict`);
+      throw new MergeError(
+        `"${resolution.choice}" is not a valid way to resolve a ${detail.kind} conflict`,
+      );
     }
     if (resolution.choice === 'custom') {
       const needsCell = detail.kind === 'cell' || detail.kind === 'dangling-reference';

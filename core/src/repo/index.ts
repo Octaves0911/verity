@@ -1,5 +1,13 @@
 export * from './types';
-export { aheadBehind, allBranchTips, ancestors, getCommit, isAncestor, log, type LogEntry } from './history';
+export {
+  aheadBehind,
+  allBranchTips,
+  ancestors,
+  getCommit,
+  isAncestor,
+  log,
+  type LogEntry,
+} from './history';
 export {
   commit,
   createRepo,

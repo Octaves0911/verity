@@ -5,8 +5,7 @@ import type { FormulaContext } from './formula/types';
 import type { CellData } from './types';
 
 export type CellInputResult =
-  | { ok: true; cell: CellData | null }
-  | { ok: false; error: string; position: number };
+  { ok: true; cell: CellData | null } | { ok: false; error: string; position: number };
 
 const NUMBER = /^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/;
 const GROUPED = /^[+-]?[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]+)?$/;
@@ -30,7 +29,11 @@ export function parseCellInput(
   if (existing?.note !== undefined) keep.note = existing.note;
   const done = (cell: CellData): CellInputResult => {
     const out = { ...cell, ...keep };
-    const empty = out.value === null && out.formula === undefined && out.format === undefined && out.note === undefined;
+    const empty =
+      out.value === null &&
+      out.formula === undefined &&
+      out.format === undefined &&
+      out.note === undefined;
     return { ok: true, cell: empty ? null : out };
   };
 
@@ -70,5 +73,7 @@ export function cellInputText(cell: CellData | null | undefined, ctx: FormulaCon
   if (typeof value === 'number') return String(value);
   // Text that would be read as something else is shown with the apostrophe that keeps it text.
   const reparsed = parseCellInput(value, ctx);
-  return reparsed.ok && reparsed.cell?.value === value && reparsed.cell.formula === undefined ? value : `'${value}`;
+  return reparsed.ok && reparsed.cell?.value === value && reparsed.cell.formula === undefined
+    ? value
+    : `'${value}`;
 }

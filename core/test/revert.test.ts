@@ -110,7 +110,10 @@ describe('revertCommit', () => {
     });
 
     const id = outcome.result.conflicts[0]!.id;
-    const restore = revertCommit(f.repo, early, { author: alice, resolutions: { [id]: { choice: 'theirs' } } });
+    const restore = revertCommit(f.repo, early, {
+      author: alice,
+      resolutions: { [id]: { choice: 'theirs' } },
+    });
     expect(restore.status).toBe('reverted');
     expect(valueAt(f, 0, 0)).toBe(100);
   });
@@ -126,7 +129,10 @@ describe('revertCommit', () => {
     const open = planRevert(f.repo, early);
     if (open.type !== 'revert') throw new Error('expected a revert plan');
     const id = open.result.conflicts[0]!.id;
-    const result = revertCommit(f.repo, early, { author: alice, resolutions: { [id]: { choice: 'ours' } } });
+    const result = revertCommit(f.repo, early, {
+      author: alice,
+      resolutions: { [id]: { choice: 'ours' } },
+    });
     // Keeping "ours" leaves nothing to undo, so no empty version is created.
     expect(result.status).toBe('no-changes');
     expect(valueAt(f, 0, 0)).toBe(222);
@@ -155,16 +161,23 @@ describe('revertCommit', () => {
     expect(blocked.result.conflicts[0]).toMatchObject({ kind: 'axis-edit-delete', axisId: newRow });
 
     const id = blocked.result.conflicts[0]!.id;
-    const gone = revertCommit(f.repo, inserted, { author: alice, resolutions: { [id]: { choice: 'delete' } } });
+    const gone = revertCommit(f.repo, inserted, {
+      author: alice,
+      resolutions: { [id]: { choice: 'delete' } },
+    });
     expect(gone.status).toBe('reverted');
-    expect(getSheet(f.repo.store, getWorkingSnapshot(f.repo), f.sheet.id).rows).not.toContain(newRow);
+    expect(getSheet(f.repo.store, getWorkingSnapshot(f.repo), f.sheet.id).rows).not.toContain(
+      newRow,
+    );
   });
 
   it('undoes a row deletion by bringing the row back with its contents', () => {
     const f = trackedWorkbook();
     updateWorking(f.repo, (store, snap) => deleteRows(store, snap, f.sheet.id, [f.rows[0]!]));
     const deleted = save(f, 'Delete the first row');
-    expect(getSheet(f.repo.store, getWorkingSnapshot(f.repo), f.sheet.id).rows).not.toContain(f.rows[0]);
+    expect(getSheet(f.repo.store, getWorkingSnapshot(f.repo), f.sheet.id).rows).not.toContain(
+      f.rows[0],
+    );
     expect(revertCommit(f.repo, deleted, { author: alice }).status).toBe('reverted');
     expect(getSheet(f.repo.store, getWorkingSnapshot(f.repo), f.sheet.id).rows).toEqual(f.rows);
     expect(valueAt(f, 0, 0)).toBe(100);
@@ -230,7 +243,9 @@ describe('revertCommit', () => {
     const elsewhere = save(f, 'Only on other');
     switchBranch(f.repo, 'main');
 
-    expect(code(() => revertCommit(f.repo, f.firstCommit, { author: alice }))).toBe('CANNOT_REVERT_ROOT');
+    expect(code(() => revertCommit(f.repo, f.firstCommit, { author: alice }))).toBe(
+      'CANNOT_REVERT_ROOT',
+    );
     expect(code(() => revertCommit(f.repo, elsewhere, { author: alice }))).toBe('NOT_IN_HISTORY');
     edit(f, 3, 2, 1);
     expect(code(() => revertCommit(f.repo, change, { author: alice }))).toBe('DIRTY_WORKING_TREE');

@@ -86,13 +86,7 @@ export interface CommitObject {
 }
 
 export type VerityObject =
-  | CellObject
-  | RowObject
-  | BucketObject
-  | AxisObject
-  | SheetObject
-  | SnapshotObject
-  | CommitObject;
+  CellObject | RowObject | BucketObject | AxisObject | SheetObject | SnapshotObject | CommitObject;
 
 /** Fully materialized (in-memory) forms, used for import, export and tests. */
 export interface SheetData {

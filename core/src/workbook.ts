@@ -230,7 +230,8 @@ export function setCells(
       hashEdits.push({
         rowId: edit.rowId,
         colId: edit.colId,
-        hash: edit.cell === null || isEmptyCell(edit.cell) ? null : store.put(toCellObject(edit.cell)),
+        hash:
+          edit.cell === null || isEmptyCell(edit.cell) ? null : store.put(toCellObject(edit.cell)),
       });
     }
     return { ...sheet, buckets: updateBuckets(store, sheet.buckets, hashEdits) };
@@ -288,7 +289,9 @@ function deleteIds(
       if (!known.has(id)) throw new Error(`Unknown ${axis === 'rows' ? 'row' : 'column'}: ${id}`);
     }
     const buckets =
-      axis === 'rows' ? dropRowCells(store, sheet.buckets, remove) : dropColCells(store, sheet.buckets, remove);
+      axis === 'rows'
+        ? dropRowCells(store, sheet.buckets, remove)
+        : dropColCells(store, sheet.buckets, remove);
     return { ...sheet, [axis]: list.filter((id) => !remove.has(id)), buckets };
   });
 }
@@ -407,6 +410,12 @@ export function setNamedRange(
   if (definition === null) delete namedRanges[name];
   // defineProperty, not assignment: a name such as "__proto__" must become an own key, not
   // replace the object's prototype.
-  else Object.defineProperty(namedRanges, name, { value: definition, enumerable: true, writable: true, configurable: true });
+  else
+    Object.defineProperty(namedRanges, name, {
+      value: definition,
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    });
   return store.put({ ...snapshot, namedRanges });
 }

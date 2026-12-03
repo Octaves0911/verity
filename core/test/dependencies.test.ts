@@ -30,7 +30,12 @@ describe('DependencyGraph', () => {
   it('finds direct precedents, keeping ranges as ranges', () => {
     expect(graph.directPrecedents(at('B2')).map((r) => r.kind)).toEqual(['cell', 'cell']);
     expect(graph.directPrecedents(at('B3'))).toEqual([
-      { kind: 'range', sheet: at('A1').sheet, from: { row: at('A1').row, col: at('A1').col }, to: { row: at('A3').row, col: at('A3').col } },
+      {
+        kind: 'range',
+        sheet: at('A1').sheet,
+        from: { row: at('A1').row, col: at('A1').col },
+        to: { row: at('A3').row, col: at('A3').col },
+      },
     ]);
     expect(graph.directPrecedents(at('A1'))).toEqual([]);
   });
@@ -81,7 +86,12 @@ describe('DependencyGraph', () => {
 
   it('treats whole columns and rows as dependencies', () => {
     const m = new Model([
-      { name: 'S', rows: 5, cols: 4, cells: { A1: 1, A4: 2, B2: 3, D1: '=SUM(A:A)', D2: '=SUM(2:2)' } },
+      {
+        name: 'S',
+        rows: 5,
+        cols: 4,
+        cells: { A1: 1, A4: 2, B2: 3, D1: '=SUM(A:A)', D2: '=SUM(2:2)' },
+      },
     ]);
     const g = buildDependencyGraph(m.store, m.snapshot);
     expect(keys(g.directDependents(m.addr('S', 'A4')))).toEqual(keys([m.addr('S', 'D1')]));

@@ -22,12 +22,19 @@ import {
 function formulaArb(sheets: SheetData[], current: SheetData): fc.Arbitrary<FormulaNode> {
   const rows = Math.min(...sheets.map((s) => s.rows.length));
   const cols = Math.min(...sheets.map((s) => s.cols.length));
-  const sheetChoice = fc.constantFrom<SheetData | undefined>(undefined, ...sheets.filter((s) => s !== current));
+  const sheetChoice = fc.constantFrom<SheetData | undefined>(
+    undefined,
+    ...sheets.filter((s) => s !== current),
+  );
   const ref: fc.Arbitrary<FormulaNode> = fc
     .tuple(sheetChoice, fc.nat(rows - 1), fc.nat(cols - 1), fc.boolean(), fc.boolean())
     .map(([sheet, r, c, absRow, absCol]) => {
       const layout = sheet ?? current;
-      const node: Extract<FormulaNode, { t: 'ref' }> = { t: 'ref', row: layout.rows[r]!, col: layout.cols[c]! };
+      const node: Extract<FormulaNode, { t: 'ref' }> = {
+        t: 'ref',
+        row: layout.rows[r]!,
+        col: layout.cols[c]!,
+      };
       if (sheet) node.sheet = sheet.id;
       if (absRow) node.absRow = true;
       if (absCol) node.absCol = true;
@@ -47,7 +54,11 @@ function formulaArb(sheets: SheetData[], current: SheetData): fc.Arbitrary<Formu
     });
   const columns: fc.Arbitrary<FormulaNode> = fc
     .tuple(fc.nat(cols - 1), fc.nat(cols - 1))
-    .map(([a, b]) => ({ t: 'cols', from: current.cols[Math.min(a, b)]!, to: current.cols[Math.max(a, b)]! }));
+    .map(([a, b]) => ({
+      t: 'cols',
+      from: current.cols[Math.min(a, b)]!,
+      to: current.cols[Math.max(a, b)]!,
+    }));
   const leaf = fc.oneof(
     fc.integer({ min: 0, max: 1000 }).map((v): FormulaNode => ({ t: 'num', v })),
     fc.double({ min: 0, max: 1e6, noNaN: true }).map((v): FormulaNode => ({ t: 'num', v })),
@@ -59,12 +70,31 @@ function formulaArb(sheets: SheetData[], current: SheetData): fc.Arbitrary<Formu
     node: fc.oneof(
       { depthSize: 'small', withCrossShrink: true },
       leaf,
-      fc.record({ t: fc.constant('bin' as const), op: fc.constantFrom('+', '-', '*', '/', '&', '=', '<', '>=' ) as fc.Arbitrary<'+'>, left: tie('node'), right: tie('node') }),
-      fc.record({ t: fc.constant('unary' as const), op: fc.constant('-' as const), arg: tie('node') }),
-      fc.tuple(fc.constantFrom('SUM', 'AVERAGE', 'MAX', 'COUNT'), range).map(([name, r]): FormulaNode => ({ t: 'call', name, args: [r] })),
+      fc.record({
+        t: fc.constant('bin' as const),
+        op: fc.constantFrom('+', '-', '*', '/', '&', '=', '<', '>=') as fc.Arbitrary<'+'>,
+        left: tie('node'),
+        right: tie('node'),
+      }),
+      fc.record({
+        t: fc.constant('unary' as const),
+        op: fc.constant('-' as const),
+        arg: tie('node'),
+      }),
+      fc
+        .tuple(fc.constantFrom('SUM', 'AVERAGE', 'MAX', 'COUNT'), range)
+        .map(([name, r]): FormulaNode => ({ t: 'call', name, args: [r] })),
       columns.map((r): FormulaNode => ({ t: 'call', name: 'SUM', args: [r] })),
-      fc.tuple(tie('node'), tie('node'), tie('node')).map(([a, b, c]): FormulaNode => ({ t: 'call', name: 'IF', args: [a, b, c] })),
-      fc.tuple(tie('node'), fc.integer({ min: 0, max: 3 })).map(([a, d]): FormulaNode => ({ t: 'call', name: 'ROUND', args: [a, { t: 'num', v: d }] })),
+      fc
+        .tuple(tie('node'), tie('node'), tie('node'))
+        .map(([a, b, c]): FormulaNode => ({ t: 'call', name: 'IF', args: [a, b, c] })),
+      fc
+        .tuple(tie('node'), fc.integer({ min: 0, max: 3 }))
+        .map(([a, d]): FormulaNode => ({
+          t: 'call',
+          name: 'ROUND',
+          args: [a, { t: 'num', v: d }],
+        })),
     ),
   })).node;
 }
@@ -92,14 +122,31 @@ const workbookArb: fc.Arbitrary<WorkbookData> = fc
         .record(
           {
             content: fc.oneof(
-              { weight: 3, arbitrary: fc.integer({ min: -1e6, max: 1e6 }).map((v) => ({ value: v })) },
-              { weight: 2, arbitrary: fc.double({ noNaN: true, noDefaultInfinity: true }).filter((n) => !Object.is(n, -0)).map((v) => ({ value: v })) },
+              {
+                weight: 3,
+                arbitrary: fc.integer({ min: -1e6, max: 1e6 }).map((v) => ({ value: v })),
+              },
+              {
+                weight: 2,
+                arbitrary: fc
+                  .double({ noNaN: true, noDefaultInfinity: true })
+                  .filter((n) => !Object.is(n, -0))
+                  .map((v) => ({ value: v })),
+              },
               { weight: 2, arbitrary: fc.string({ maxLength: 10 }).map((v) => ({ value: v })) },
               { weight: 1, arbitrary: fc.boolean().map((v) => ({ value: v })) },
-              { weight: 3, arbitrary: formulaArb(sheets, sheet).map((f) => ({ value: null, formula: formulaToJson(f) })) },
+              {
+                weight: 3,
+                arbitrary: formulaArb(sheets, sheet).map((f) => ({
+                  value: null,
+                  formula: formulaToJson(f),
+                })),
+              },
             ),
             format: fc.constantFrom('0.00', '#,##0', '0%', 'yyyy-mm-dd'),
-            note: fc.string({ minLength: 1, maxLength: 12 }).filter((s) => s.trim() === s && s !== ''),
+            note: fc
+              .string({ minLength: 1, maxLength: 12 })
+              .filter((s) => s.trim() === s && s !== ''),
           },
           { requiredKeys: ['content'] },
         )
@@ -118,18 +165,26 @@ const workbookArb: fc.Arbitrary<WorkbookData> = fc
       .map((perSheet) => {
         perSheet.forEach((entries, i) => {
           const sheet = sheets[i]!;
-          for (const [r, c, cell] of entries) sheet.cells[cellKey(sheet.rows[r]!, sheet.cols[c]!)] = cell;
+          for (const [r, c, cell] of entries)
+            sheet.cells[cellKey(sheet.rows[r]!, sheet.cols[c]!)] = cell;
         });
         return { sheets, namedRanges: {}, settings: {} };
       });
   });
 
-function describeCell(workbook: WorkbookData, sheetIndex: number, cell: CellData | undefined): unknown {
+function describeCell(
+  workbook: WorkbookData,
+  sheetIndex: number,
+  cell: CellData | undefined,
+): unknown {
   if (!cell) return undefined;
   const sheet = workbook.sheets[sheetIndex]!;
   const out: Record<string, unknown> = { value: cell.value };
   if (cell.formula !== undefined) {
-    out.formula = renderFormula(formulaFromJson(cell.formula), createFormulaContext(workbook.sheets, sheet.id));
+    out.formula = renderFormula(
+      formulaFromJson(cell.formula),
+      createFormulaContext(workbook.sheets, sheet.id),
+    );
   }
   if (cell.format !== undefined) out.format = cell.format;
   if (cell.note !== undefined) out.note = cell.note;

@@ -22,7 +22,8 @@ import {
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'samples');
 mkdirSync(root, { recursive: true });
 
-type Content = string | number | { formula: string; format?: string } | { value: number; format: string };
+type Content =
+  string | number | { formula: string; format?: string } | { value: number; format: string };
 
 function fill(sheets: SheetData[], sheet: SheetData, cells: Record<string, Content>) {
   const ctx = createFormulaContext(sheets, sheet.id);

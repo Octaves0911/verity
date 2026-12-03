@@ -22,9 +22,22 @@ import { applyOp, opArb, type Op, type OpKind } from './diff-helpers';
 import { alice, testRepo } from './repo-fixture';
 
 const KINDS: OpKind[] = [
-  'setCell', 'setCell', 'setCell', 'setCell', 'clearCell',
-  'insR', 'insC', 'delR', 'delC', 'movR', 'movC',
-  'rename', 'addSheet', 'delSheet', 'reorder', 'namedRange',
+  'setCell',
+  'setCell',
+  'setCell',
+  'setCell',
+  'clearCell',
+  'insR',
+  'insC',
+  'delR',
+  'delC',
+  'movR',
+  'movC',
+  'rename',
+  'addSheet',
+  'delSheet',
+  'reorder',
+  'namedRange',
 ];
 
 /** One saved version per op (ops that change nothing are skipped). */
@@ -57,7 +70,9 @@ describe('revert properties', () => {
         const outcome = revertCommit(repo, tip, { author: alice });
         expect(outcome.status).toBe('reverted');
         if (outcome.status === 'reverted') {
-          expect(getCommit(repo.store, outcome.commit).snapshot).toBe(getCommit(repo.store, parent).snapshot);
+          expect(getCommit(repo.store, outcome.commit).snapshot).toBe(
+            getCommit(repo.store, parent).snapshot,
+          );
         }
         expect(verifyIntegrity(repo).ok).toBe(true);
       }),
@@ -98,15 +113,25 @@ describe('revert properties', () => {
         const parent = getCommit(repo.store, commits[index - 1]!).snapshot;
         const changed = getCommit(repo.store, target).snapshot;
         const common = (a: Hash, b: Hash) =>
-          getSnapshot(repo.store, a).sheetOrder.filter((id) => getSnapshot(repo.store, b).sheets[id]);
+          getSnapshot(repo.store, a).sheetOrder.filter(
+            (id) => getSnapshot(repo.store, b).sheets[id],
+          );
         for (const sheetId of common(head, result)) {
-          if (!getSnapshot(repo.store, parent).sheets[sheetId] || !getSnapshot(repo.store, changed).sheets[sheetId]) continue;
+          if (
+            !getSnapshot(repo.store, parent).sheets[sheetId] ||
+            !getSnapshot(repo.store, changed).sheets[sheetId]
+          )
+            continue;
           const sh = getSheet(repo.store, head, sheetId);
           const sr = getSheet(repo.store, result, sheetId);
           const sp = getSheet(repo.store, parent, sheetId);
           const sc = getSheet(repo.store, changed, sheetId);
-          const rows = sr.rows.filter((r) => sh.rows.includes(r) && sp.rows.includes(r) && sc.rows.includes(r));
-          const cols = sr.cols.filter((c) => sh.cols.includes(c) && sp.cols.includes(c) && sc.cols.includes(c));
+          const rows = sr.rows.filter(
+            (r) => sh.rows.includes(r) && sp.rows.includes(r) && sc.rows.includes(r),
+          );
+          const cols = sr.cols.filter(
+            (c) => sh.cols.includes(c) && sp.cols.includes(c) && sc.cols.includes(c),
+          );
           for (const row of rows) {
             for (const col of cols) {
               const h = getCellHash(repo.store, sh.buckets, row, col);

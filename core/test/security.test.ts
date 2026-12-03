@@ -51,7 +51,9 @@ describe('security', () => {
   it('never runs anything from a file: macros are dropped and formulas in CSV stay text', () => {
     const xlsx = importXlsx(
       buildXlsx({
-        sheets: [{ name: 'S', sheetData: row(1, [c.f('A1', 'WEBSERVICE("http://example.com")', 0)]) }],
+        sheets: [
+          { name: 'S', sheetData: row(1, [c.f('A1', 'WEBSERVICE("http://example.com")', 0)]) },
+        ],
         extraParts: { 'xl/vbaProject.bin': new Uint8Array([0xd0, 0xcf, 0x11, 0xe0]) },
       }),
       { newId: createSequentialIdGenerator('Y') },
@@ -60,7 +62,9 @@ describe('security', () => {
     // WEBSERVICE is not a function the engine provides, so nothing is fetched.
     expect(xlsx.report.issueCounts['unsupported-function']).toBe(1);
 
-    const csv = importCsv('=cmd|"/c calc"!A1,@SUM(1)\n', { newId: createSequentialIdGenerator('Z') });
+    const csv = importCsv('=cmd|"/c calc"!A1,@SUM(1)\n', {
+      newId: createSequentialIdGenerator('Z'),
+    });
     const cells = Object.values(csv.workbook.sheets[0]!.cells);
     expect(cells.every((cell) => cell.formula === undefined)).toBe(true);
   });

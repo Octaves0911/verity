@@ -20,7 +20,12 @@ export function isCalcError(value: CalcValue): value is CalcError {
 }
 
 /** Functions whose result changes from one evaluation to the next. */
-export const VOLATILE_FUNCTIONS: ReadonlySet<string> = new Set(['NOW', 'TODAY', 'RAND', 'RANDBETWEEN']);
+export const VOLATILE_FUNCTIONS: ReadonlySet<string> = new Set([
+  'NOW',
+  'TODAY',
+  'RAND',
+  'RANDBETWEEN',
+]);
 
 export interface Evaluation {
   snapshot: Hash;
@@ -82,7 +87,9 @@ export function evaluateSnapshot(store: ObjectStore, snapshotHash: Hash): Evalua
     const ctx = createFormulaContext(layouts, sheet.id);
     const rowIndex = new Map(sheet.rows.map((id, r) => [id, r]));
     const colIndex = new Map(sheet.cols.map((id, c) => [id, c]));
-    const grid: RawCellContent[][] = sheet.rows.map(() => new Array<RawCellContent>(sheet.cols.length).fill(null));
+    const grid: RawCellContent[][] = sheet.rows.map(() =>
+      new Array<RawCellContent>(sheet.cols.length).fill(null),
+    );
 
     for (const { rowId, colId, hash } of cellEntries(store, sheet.buckets)) {
       const key = `${rowId}:${colId}`;
@@ -139,7 +146,8 @@ export function evaluateSnapshot(store: ObjectStore, snapshotHash: Hash): Evalua
         },
         wholeCtx,
       );
-      if (text.includes('#REF!')) warnings.push(`Named range "${name}" points at a deleted row, column or sheet`);
+      if (text.includes('#REF!'))
+        warnings.push(`Named range "${name}" points at a deleted row, column or sheet`);
       else namedExpressions.push({ name, expression: text });
     }
   }
@@ -165,7 +173,10 @@ export function evaluateSnapshot(store: ObjectStore, snapshotHash: Hash): Evalua
   const indexes = new Map(
     layouts.map((l) => [
       l.id,
-      { rows: new Map(l.rows.map((id, i) => [id, i])), cols: new Map(l.cols.map((id, i) => [id, i])) },
+      {
+        rows: new Map(l.rows.map((id, i) => [id, i])),
+        cols: new Map(l.cols.map((id, i) => [id, i])),
+      },
     ]),
   );
 

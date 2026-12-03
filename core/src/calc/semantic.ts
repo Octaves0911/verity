@@ -7,11 +7,7 @@ import { addrKey, buildDependencyGraph, type CellAddr } from './dependencies';
 import { evaluateSnapshot, isCalcError, type CalcValue, type Evaluation } from './evaluate';
 
 export type ValueChangeKind =
-  | 'became-error'
-  | 'error-changed'
-  | 'numeric'
-  | 'fixed-error'
-  | 'other';
+  'became-error' | 'error-changed' | 'numeric' | 'fixed-error' | 'other';
 
 export interface ValueChange {
   sheetId: SheetId;

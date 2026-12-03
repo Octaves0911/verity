@@ -158,7 +158,11 @@ function validate(value: Json, path: string): FormulaNode {
       if (!isString(node.from) || !isString(node.to)) {
         throw new Error(`Invalid formula at ${path}: ${node.t} needs from and to IDs`);
       }
-      const out: Extract<FormulaNode, { t: 'cols' | 'rows' }> = { t: node.t, from: node.from, to: node.to };
+      const out: Extract<FormulaNode, { t: 'cols' | 'rows' }> = {
+        t: node.t,
+        from: node.from,
+        to: node.to,
+      };
       if (isString(node.sheet)) out.sheet = node.sheet;
       if (node.absFrom === true) out.absFrom = true;
       if (node.absTo === true) out.absTo = true;

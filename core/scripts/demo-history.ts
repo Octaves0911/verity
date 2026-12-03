@@ -37,7 +37,11 @@ sheet.cells[cellKey(rHires, cValue)] = { value: 2 };
 sheet.cells[cellKey(rBurn, cLabel)] = { value: 'Monthly burn' };
 sheet.cells[cellKey(rBurn, cValue)] = { value: 80000 };
 
-init(repo, { ...emptyWorkbook(), sheets: [sheet] }, { author, message: 'Start tracking runway model' });
+init(
+  repo,
+  { ...emptyWorkbook(), sheets: [sheet] },
+  { author, message: 'Start tracking runway model' },
+);
 
 function setValue(row: string, value: number) {
   updateWorking(repo, (store, snap) => setCell(store, snap, sheet.id, row, cValue, { value }));
@@ -67,5 +71,7 @@ for (const { hash, commit: c } of log(repo.store, allBranchTips(repo))) {
 }
 
 const report = verifyIntegrity(repo);
-console.log(`\nIntegrity: ${report.ok ? 'OK' : 'PROBLEMS'} (${report.checkedObjects} objects checked)`);
+console.log(
+  `\nIntegrity: ${report.ok ? 'OK' : 'PROBLEMS'} (${report.checkedObjects} objects checked)`,
+);
 if (!report.ok) process.exitCode = 1;

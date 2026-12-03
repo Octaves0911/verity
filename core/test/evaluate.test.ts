@@ -24,7 +24,15 @@ describe('evaluateSnapshot', () => {
         name: 'S',
         rows: 5,
         cols: 5,
-        cells: { A1: 2, A2: 3, A3: '=A1*A2+1', B1: 'hello', B2: true, B3: '=B1&" world"', C1: '=SUM(A1:A3)' },
+        cells: {
+          A1: 2,
+          A2: 3,
+          A3: '=A1*A2+1',
+          B1: 'hello',
+          B2: true,
+          B3: '=B1&" world"',
+          C1: '=SUM(A1:A3)',
+        },
       },
     ]);
     const ev = evaluateSnapshot(m.store, m.snapshot);
@@ -84,7 +92,12 @@ describe('evaluateSnapshot', () => {
 
   it('regression: keeps exact numbers (no rounding of tiny values or float sums)', () => {
     const m = new Model([
-      { name: 'S', rows: 3, cols: 2, cells: { A1: -5e-324, A2: 1e-300, A3: '=0.1+0.2', B1: '=A2*1' } },
+      {
+        name: 'S',
+        rows: 3,
+        cols: 2,
+        cells: { A1: -5e-324, A2: 1e-300, A3: '=0.1+0.2', B1: '=A2*1' },
+      },
     ]);
     const ev = evaluateSnapshot(m.store, m.snapshot);
     const get = (address: string) => {
@@ -115,7 +128,12 @@ describe('evaluateSnapshot', () => {
   it('resolves references across sheets, even when sheets share a name', () => {
     const m = new Model([
       { name: 'Data', rows: 3, cols: 3, cells: { A1: 10, A2: 20 } },
-      { name: 'My Sheet', rows: 3, cols: 3, cells: { A1: "=Data!A1+Data!A2", B1: "=SUM(Data!A1:A2)" } },
+      {
+        name: 'My Sheet',
+        rows: 3,
+        cols: 3,
+        cells: { A1: '=Data!A1+Data!A2', B1: '=SUM(Data!A1:A2)' },
+      },
       { name: 'My Sheet', rows: 2, cols: 2 },
     ]);
     expect(valueAt(m, m.snapshot, 'My Sheet', 'A1')).toBe(30);
@@ -124,7 +142,12 @@ describe('evaluateSnapshot', () => {
 
   it('follows rows that are inserted, moved or deleted (formulas point at IDs)', () => {
     const m = new Model([
-      { name: 'S', rows: 6, cols: 2, cells: { A1: 1, A2: 2, A3: 3, B1: '=SUM(A1:A3)', B5: '=SUM(A1:A3)' } },
+      {
+        name: 'S',
+        rows: 6,
+        cols: 2,
+        cells: { A1: 1, A2: 2, A3: 3, B1: '=SUM(A1:A3)', B5: '=SUM(A1:A3)' },
+      },
     ]);
     const sheet = m.sheet('S');
     const newId = createSequentialIdGenerator('Y');
@@ -140,7 +163,9 @@ describe('evaluateSnapshot', () => {
     // Deleting a row that the range points at turns the formula into #REF!.
     const gone = deleteRows(m.store, m.snapshot, sheet.id, [sheet.rows[0]!]);
     const b5 = m.addr('S', 'B5');
-    expect(evaluateSnapshot(m.store, gone).getValue(b5.sheet, b5.row, b5.col)).toEqual({ error: '#REF!' });
+    expect(evaluateSnapshot(m.store, gone).getValue(b5.sheet, b5.row, b5.col)).toEqual({
+      error: '#REF!',
+    });
   });
 
   it('supports named ranges, and ignores broken ones with a warning', () => {
@@ -179,7 +204,12 @@ describe('evaluateSnapshot', () => {
 
   it('computes whole-column and whole-row references', () => {
     const m = new Model([
-      { name: 'S', rows: 4, cols: 4, cells: { A1: 1, A2: 2, A3: 3, B4: 10, C4: 20, D1: '=SUM(A:A)', D2: '=SUM(4:4)' } },
+      {
+        name: 'S',
+        rows: 4,
+        cols: 4,
+        cells: { A1: 1, A2: 2, A3: 3, B4: 10, C4: 20, D1: '=SUM(A:A)', D2: '=SUM(4:4)' },
+      },
     ]);
     expect(valueAt(m, m.snapshot, 'S', 'D1')).toBe(6);
     expect(valueAt(m, m.snapshot, 'S', 'D2')).toBe(30);

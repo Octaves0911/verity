@@ -35,7 +35,8 @@ init(repo, { ...emptyWorkbook(), sheets: [sheet] }, { author, message: 'Start tr
 
 const set = (row: string, value: number) =>
   updateWorking(repo, (store, snap) => setCell(store, snap, sheet.id, row, cValue, { value }));
-const read = (row: string) => getCell(repo.store, getWorkingSnapshot(repo), sheet.id, row, cValue)?.value;
+const read = (row: string) =>
+  getCell(repo.store, getWorkingSnapshot(repo), sheet.id, row, cValue)?.value;
 
 set(rRent, 40000); // a typo: one zero too many
 const typo = commit(repo, { message: 'Update rent', author });

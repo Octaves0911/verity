@@ -45,7 +45,11 @@ export interface RenderOptions {
   quotesAsChar?: boolean;
 }
 
-export function renderFormula(ast: FormulaNode, ctx: FormulaContext, options: RenderOptions = {}): string {
+export function renderFormula(
+  ast: FormulaNode,
+  ctx: FormulaContext,
+  options: RenderOptions = {},
+): string {
   return '=' + renderNode(ast, ctx, options);
 }
 
@@ -92,7 +96,12 @@ function renderNode(node: FormulaNode, ctx: FormulaContext, options: RenderOptio
   }
 }
 
-function wrapIf(node: FormulaNode, condition: boolean, ctx: FormulaContext, options: RenderOptions): string {
+function wrapIf(
+  node: FormulaNode,
+  condition: boolean,
+  ctx: FormulaContext,
+  options: RenderOptions,
+): string {
   const text = renderNode(node, ctx, options);
   return condition ? `(${text})` : text;
 }

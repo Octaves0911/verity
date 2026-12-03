@@ -2,11 +2,18 @@ import { canonicalize } from '../canonical';
 import { getTyped, hashObject, type ObjectStore } from '../store';
 import { loadSheet, putSheet, type Sheet } from '../sheets';
 import type { CellData, Hash } from '../types';
-import { dropColCells, dropRowCells, getCellHash, updateBuckets, type CellHashEdit } from '../cells';
+import {
+  dropColCells,
+  dropRowCells,
+  getCellHash,
+  updateBuckets,
+  type CellHashEdit,
+} from '../cells';
 import { addSheet, cellKey, toCellObject } from '../workbook';
 import { DiffApplyError, type SheetModification, type WorkbookDiff } from './types';
 
-const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+const sameList = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((x, i) => x === b[i]);
 
 function cellHash(cell: CellData | null): Hash | undefined {
   return cell === null ? undefined : hashObject(toCellObject(cell));
@@ -14,10 +21,14 @@ function cellHash(cell: CellData | null): Hash | undefined {
 
 function applyToSheet(store: ObjectStore, sheet: Sheet, change: SheetModification): Sheet {
   if (change.rows && !sameList(sheet.rows, change.rows.before)) {
-    throw new DiffApplyError(`Rows of sheet "${sheet.name}" are not in the state this change expects`);
+    throw new DiffApplyError(
+      `Rows of sheet "${sheet.name}" are not in the state this change expects`,
+    );
   }
   if (change.cols && !sameList(sheet.cols, change.cols.before)) {
-    throw new DiffApplyError(`Columns of sheet "${sheet.name}" are not in the state this change expects`);
+    throw new DiffApplyError(
+      `Columns of sheet "${sheet.name}" are not in the state this change expects`,
+    );
   }
   if (change.name && sheet.name !== change.name.before) {
     throw new DiffApplyError(`Sheet "${sheet.name}" was renamed since this change was made`);
@@ -115,7 +126,10 @@ export function applyDiff(store: ObjectStore, base: Hash, diff: WorkbookDiff): H
     if (change.kind !== 'modified') continue;
     const current = sheets[change.sheetId];
     if (current === undefined) throw new DiffApplyError(`Sheet ${change.sheetId} does not exist`);
-    sheets[change.sheetId] = putSheet(store, applyToSheet(store, loadSheet(store, current), change));
+    sheets[change.sheetId] = putSheet(
+      store,
+      applyToSheet(store, loadSheet(store, current), change),
+    );
   }
 
   // Sheet order.

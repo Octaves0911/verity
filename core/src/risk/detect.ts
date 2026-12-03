@@ -1,5 +1,10 @@
 import { formulaFromJson, findDanglingTargets, walkFormula } from '../formula/refs';
-import { createFormulaContext, type FormulaContext, type FormulaNode, type SheetLayout } from '../formula/types';
+import {
+  createFormulaContext,
+  type FormulaContext,
+  type FormulaNode,
+  type SheetLayout,
+} from '../formula/types';
 import type { WorkbookDiff } from '../diff/types';
 import type { SemanticDiff } from '../calc/semantic';
 import { isCalcError } from '../calc/evaluate';
@@ -84,7 +89,8 @@ function rangeSizes(ast: FormulaNode, ctx: FormulaContext): number[] {
       const r1 = sheet.rowIndex.get(node.to.row);
       const c0 = sheet.colIndex.get(node.from.col);
       const c1 = sheet.colIndex.get(node.to.col);
-      if (r0 === undefined || r1 === undefined || c0 === undefined || c1 === undefined) return sizes.push(0);
+      if (r0 === undefined || r1 === undefined || c0 === undefined || c1 === undefined)
+        return sizes.push(0);
       return sizes.push((Math.abs(r1 - r0) + 1) * (Math.abs(c1 - c0) + 1));
     }
     const index = node.t === 'cols' ? sheet.colIndex : sheet.rowIndex;
@@ -98,7 +104,10 @@ function rangeSizes(ast: FormulaNode, ctx: FormulaContext): number[] {
 }
 
 const pct = (fraction: number) => `${Math.round(Math.abs(fraction) * 100)}%`;
-const fmt = (n: number) => (Number.isInteger(n) ? n.toLocaleString('en-US') : n.toLocaleString('en-US', { maximumSignificantDigits: 6 }));
+const fmt = (n: number) =>
+  Number.isInteger(n)
+    ? n.toLocaleString('en-US')
+    : n.toLocaleString('en-US', { maximumSignificantDigits: 6 });
 
 /**
  * Rule-based checks over a change: things a reviewer should look at before trusting the result.
@@ -126,7 +135,8 @@ export function detectRisks(input: RiskInput, options: RiskOptions = {}): RiskFl
           ...where,
           rule: 'formula-overwritten',
           severity: 'warning',
-          message: 'A formula was replaced by a typed-in value, so this cell no longer updates when its inputs change.',
+          message:
+            'A formula was replaced by a typed-in value, so this cell no longer updates when its inputs change.',
         });
       }
       const was = readFormula(cell.before);
@@ -135,7 +145,12 @@ export function detectRisks(input: RiskInput, options: RiskOptions = {}): RiskFl
         const brokenNow = findDanglingTargets(now, ctxAfter).length;
         const brokenBefore = was ? findDanglingTargets(was, ctxBefore).length : 0;
         if (brokenNow > brokenBefore) {
-          add({ ...where, rule: 'formula-broken', severity: 'warning', message: 'This formula points at a row, column or sheet that no longer exists (#REF!).' });
+          add({
+            ...where,
+            rule: 'formula-broken',
+            severity: 'warning',
+            message: 'This formula points at a row, column or sheet that no longer exists (#REF!).',
+          });
         }
       }
       if (was && now && cell.fields.formula === 'edited') {
@@ -163,9 +178,19 @@ export function detectRisks(input: RiskInput, options: RiskOptions = {}): RiskFl
     if (change.kind === 'became-error' || change.kind === 'error-changed') {
       const error = isCalcError(change.after) ? change.after.error : '#VALUE!';
       if (error === '#CYCLE!') {
-        add({ ...where, rule: 'circular-reference', severity: 'warning', message: 'This formula now depends on itself (circular reference).' });
+        add({
+          ...where,
+          rule: 'circular-reference',
+          severity: 'warning',
+          message: 'This formula now depends on itself (circular reference).',
+        });
       } else if (change.kind === 'became-error') {
-        add({ ...where, rule: 'new-error', severity: 'warning', message: `This cell now shows ${error}.` });
+        add({
+          ...where,
+          rule: 'new-error',
+          severity: 'warning',
+          message: `This cell now shows ${error}.`,
+        });
       }
       continue;
     }
@@ -183,7 +208,8 @@ export function detectRisks(input: RiskInput, options: RiskOptions = {}): RiskFl
     } else if (
       change.percent !== null &&
       Math.abs(change.percent) >= largeChange &&
-      (options.isOutput === undefined || options.isOutput(change.sheetId, change.rowId, change.colId))
+      (options.isOutput === undefined ||
+        options.isOutput(change.sheetId, change.rowId, change.colId))
     ) {
       add({
         ...where,

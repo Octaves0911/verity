@@ -58,7 +58,8 @@ export function headCommitHash(repo: Repo): Hash {
   const { head } = requireInitialized(repo);
   if (head.kind === 'detached') return head.commit;
   const tip = repo.refs.branches[head.name];
-  if (tip === undefined) throw new RepoError('BRANCH_NOT_FOUND', `Scenario not found: ${head.name}`);
+  if (tip === undefined)
+    throw new RepoError('BRANCH_NOT_FOUND', `Scenario not found: ${head.name}`);
   return tip;
 }
 
@@ -191,7 +192,10 @@ export function setWorking(repo: Repo, snapshot: Hash): void {
 }
 
 /** Applies an edit function (for example `setCell`) to the working tree. */
-export function updateWorking(repo: Repo, edit: (store: ObjectStore, snapshot: Hash) => Hash): Hash {
+export function updateWorking(
+  repo: Repo,
+  edit: (store: ObjectStore, snapshot: Hash) => Hash,
+): Hash {
   const { working } = requireInitialized(repo);
   const next = edit(repo.store, working);
   setWorking(repo, next);

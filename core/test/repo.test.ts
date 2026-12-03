@@ -289,7 +289,11 @@ describe('log', () => {
 
     const all = log(f.repo.store, [m2, s1]).map((e) => e.hash);
     expect(all).toEqual([m2, s1, m1, f.firstCommit]);
-    expect(log(f.repo.store, m2).map((e) => e.commit.message)).toEqual(['m2', 'm1', 'Initial version']);
+    expect(log(f.repo.store, m2).map((e) => e.commit.message)).toEqual([
+      'm2',
+      'm1',
+      'Initial version',
+    ]);
     expect(log(f.repo.store, m2, 2)).toHaveLength(2);
     // Same input, same output.
     expect(log(f.repo.store, [s1, m2]).map((e) => e.hash)).toEqual(all);

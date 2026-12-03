@@ -55,8 +55,18 @@ describe('semanticDiff', () => {
       edited: false,
       depth: 1,
     });
-    expect(find(m, sd, 'Runway', 'B6')).toMatchObject({ before: 14, after: 11, delta: -3, depth: 2 });
-    expect(find(m, sd, 'Runway', 'B4')).toMatchObject({ before: 2, after: 5, edited: true, depth: 0 });
+    expect(find(m, sd, 'Runway', 'B6')).toMatchObject({
+      before: 14,
+      after: 11,
+      delta: -3,
+      depth: 2,
+    });
+    expect(find(m, sd, 'Runway', 'B4')).toMatchObject({
+      before: 2,
+      after: 5,
+      edited: true,
+      depth: 0,
+    });
     expect(find(m, sd, 'Runway', 'B6')!.percent).toBeCloseTo(-3 / 14);
     expect(sd.counts).toMatchObject({ changed: 4, edited: 1, downstream: 3 });
     expect(find(m, sd, 'Runway', 'B1')).toBeUndefined();
@@ -75,14 +85,20 @@ describe('semanticDiff', () => {
     const m = runwayModel();
     expect(semanticDiff(m.store, m.snapshot, m.snapshot).changes).toEqual([]);
     const a = m.addr('Runway', 'B1');
-    const formatted = setCell(m.store, m.snapshot, a.sheet, a.row, a.col, { value: 1_000_000, format: '#,##0' });
+    const formatted = setCell(m.store, m.snapshot, a.sheet, a.row, a.col, {
+      value: 1_000_000,
+      format: '#,##0',
+    });
     expect(semanticDiff(m.store, m.snapshot, formatted).changes).toEqual([]);
   });
 
   it('ranks new errors above everything else', () => {
     const m = runwayModel();
     const sd = semanticDiff(m.store, m.snapshot, m.with('Runway', { B2: 0, B3: 0 }));
-    expect(find(m, sd, 'Runway', 'B6')).toMatchObject({ kind: 'became-error', after: { error: '#DIV/0!' } });
+    expect(find(m, sd, 'Runway', 'B6')).toMatchObject({
+      kind: 'became-error',
+      after: { error: '#DIV/0!' },
+    });
     expect(sd.changes[0]!.kind).toBe('became-error');
     expect(sd.counts.becameErrors).toBe(1);
 
@@ -106,7 +122,9 @@ describe('semanticDiff', () => {
   });
 
   it('sees a total change when a row is inserted into its range (no edited cell leads to it)', () => {
-    const m = new Model([{ name: 'S', rows: 6, cols: 2, cells: { A1: 1, A2: 2, A3: 3, B1: '=SUM(A1:A3)' } }]);
+    const m = new Model([
+      { name: 'S', rows: 6, cols: 2, cells: { A1: 1, A2: 2, A3: 3, B1: '=SUM(A1:A3)' } },
+    ]);
     const sheet = m.sheet('S');
     const rowId = createSequentialIdGenerator('Z')();
     let snap = insertRows(m.store, m.snapshot, sheet.id, 1, [rowId]);
@@ -142,7 +160,9 @@ describe('performance', () => {
     const cols = 100;
     const cells: Record<string, number | string> = {};
     const letter = (i: number) =>
-      i < 26 ? String.fromCharCode(65 + i) : String.fromCharCode(64 + Math.floor(i / 26)) + String.fromCharCode(65 + (i % 26));
+      i < 26
+        ? String.fromCharCode(65 + i)
+        : String.fromCharCode(64 + Math.floor(i / 26)) + String.fromCharCode(65 + (i % 26));
     for (let r = 1; r <= rows; r++) {
       for (let c = 0; c < cols; c++) {
         // Left half are inputs; right half are formulas over the inputs in the same row.

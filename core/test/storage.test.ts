@@ -26,7 +26,12 @@ describe('storage size', () => {
       const snap = writeWorkbook(store, { ...emptyWorkbook(), sheets: [sheet] });
       const before = new Set(store.hashes());
       setCell(store, snap, sheet.id, sheet.rows[5]!, sheet.cols[3]!, { value: 1 });
-      written.push(store.entries().filter(([h]) => !before.has(h)).reduce((n, [, t]) => n + t.length, 0));
+      written.push(
+        store
+          .entries()
+          .filter(([h]) => !before.has(h))
+          .reduce((n, [, t]) => n + t.length, 0),
+      );
     }
     // Row and column order live in their own objects, which a cell edit does not rewrite.
     expect(Math.max(...written)).toBeLessThan(2048);
@@ -57,7 +62,9 @@ describe('storage size', () => {
         for (let k = 0; k < 3; k++) {
           const r = (i * 37 + k * 311) % rows;
           const c = (i * 7 + k * 13) % cols;
-          next = setCell(st, next, sheet.id, sheet.rows[r]!, sheet.cols[c]!, { value: `edit ${i}.${k}` });
+          next = setCell(st, next, sheet.id, sheet.rows[r]!, sheet.cols[c]!, {
+            value: `edit ${i}.${k}`,
+          });
         }
         return next;
       });

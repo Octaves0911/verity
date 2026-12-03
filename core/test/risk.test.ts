@@ -10,7 +10,10 @@ function runway() {
       rows: 20,
       cols: 4,
       cells: {
-        A1: 10, A2: 20, A3: 30, A4: 40,
+        A1: 10,
+        A2: 20,
+        A3: 30,
+        A4: 40,
         B1: '=SUM(A1:A4)',
         C1: 100,
         C2: '=C1-B1',
@@ -37,9 +40,14 @@ describe('detectRisks', () => {
     const m = runway();
     const { risks } = assessChange(m.store, m.snapshot, m.with('Plan', { B1: 100 }));
     expect(flagAt(m, risks, 'B1')).toEqual(['formula-overwritten']);
-    expect(risks[0]).toMatchObject({ severity: 'warning', message: expect.stringContaining('no longer updates') });
+    expect(risks[0]).toMatchObject({
+      severity: 'warning',
+      message: expect.stringContaining('no longer updates'),
+    });
     // Clearing a formula cell is a deletion, not a hard-coded value.
-    expect(rules(assessChange(m.store, m.snapshot, m.with('Plan', { D1: null })).risks)).not.toContain('formula-overwritten');
+    expect(
+      rules(assessChange(m.store, m.snapshot, m.with('Plan', { D1: null })).risks),
+    ).not.toContain('formula-overwritten');
   });
 
   it('flags a range that got smaller', () => {
@@ -47,12 +55,16 @@ describe('detectRisks', () => {
     const { risks } = assessChange(m.store, m.snapshot, m.with('Plan', { B1: '=SUM(A1:A3)' }));
     expect(flagAt(m, risks, 'B1')).toEqual(['range-shrunk']);
     expect(risks.find((r) => r.rule === 'range-shrunk')!.message).toContain('3 cells instead of 4');
-    expect(rules(assessChange(m.store, m.snapshot, m.with('Plan', { B1: '=SUM(A1:A5)' })).risks)).not.toContain('range-shrunk');
+    expect(
+      rules(assessChange(m.store, m.snapshot, m.with('Plan', { B1: '=SUM(A1:A5)' })).risks),
+    ).not.toContain('range-shrunk');
   });
 
   it('flags a new error and a circular reference', () => {
     const m = runway();
-    expect(flagAt(m, assessChange(m.store, m.snapshot, m.with('Plan', { D1: '=A1/0' })).risks, 'D1')).toEqual(['new-error']);
+    expect(
+      flagAt(m, assessChange(m.store, m.snapshot, m.with('Plan', { D1: '=A1/0' })).risks, 'D1'),
+    ).toEqual(['new-error']);
     const cycle = assessChange(m.store, m.snapshot, m.with('Plan', { A1: '=B1' })).risks;
     expect(rules(cycle)).toContain('circular-reference');
   });
@@ -64,7 +76,9 @@ describe('detectRisks', () => {
     const a = m.addr('Plan', 'D2');
     const ref = { t: 'ref', row: sheet.rows[9]!, col: sheet.cols[0]! };
     const after = setCell(m.store, deleted, sheet.id, a.row, a.col, { value: null, formula: ref });
-    expect(flagAt(m, assessChange(m.store, m.snapshot, after).risks, 'D2')).toContain('formula-broken');
+    expect(flagAt(m, assessChange(m.store, m.snapshot, after).risks, 'D2')).toContain(
+      'formula-broken',
+    );
   });
 
   it('flags a calculated number that changed sign, or moved a lot', () => {
@@ -76,10 +90,16 @@ describe('detectRisks', () => {
     const base = m.with('Plan', { C1: 120 });
     const flip = assessChange(m.store, base, m.with('Plan', { A4: 140 }, base)).risks;
     expect(flagAt(m, flip, 'C2')).toEqual(['sign-flip']);
-    expect(flip.find((f) => f.rule === 'sign-flip')).toMatchObject({ severity: 'warning', message: expect.stringContaining('positive to negative') });
+    expect(flip.find((f) => f.rule === 'sign-flip')).toMatchObject({
+      severity: 'warning',
+      message: expect.stringContaining('positive to negative'),
+    });
     // The way back up is a note, not a warning.
     const back = assessChange(m.store, m.with('Plan', { A4: 140 }, base), base).risks;
-    expect(back.find((f) => f.rule === 'sign-flip')).toMatchObject({ severity: 'info', message: expect.stringContaining('negative to positive') });
+    expect(back.find((f) => f.rule === 'sign-flip')).toMatchObject({
+      severity: 'info',
+      message: expect.stringContaining('negative to positive'),
+    });
     // Edited cells themselves are not flagged for size.
     expect(flagAt(m, risks, 'A4')).toEqual([]);
   });
@@ -89,16 +109,27 @@ describe('detectRisks', () => {
       { name: 'Plan', rows: 5, cols: 3, cells: { A1: 10, B1: '=A1*2', C1: '=B1+1' } },
     ]);
     const { risks } = assessChange(m.store, m.snapshot, m.with('Plan', { A1: 100 }));
-    expect(risks.map((r) => [r.rule, m.key('Plan', 'C1') === `${r.rowId}:${r.colId}`])).toEqual([['large-change', true]]);
+    expect(risks.map((r) => [r.rule, m.key('Plan', 'C1') === `${r.rowId}:${r.colId}`])).toEqual([
+      ['large-change', true],
+    ]);
   });
 
   it('orders warnings first and honors the limit', () => {
     const m = runway();
-    const { risks } = assessChange(m.store, m.snapshot, m.with('Plan', { A4: 140, B1: '=SUM(A1:A3)*2', D1: 5 }));
+    const { risks } = assessChange(
+      m.store,
+      m.snapshot,
+      m.with('Plan', { A4: 140, B1: '=SUM(A1:A3)*2', D1: 5 }),
+    );
     const severities = risks.map((r) => r.severity);
     expect([...severities].sort()).toEqual(severities.slice().sort());
-    expect(severities.indexOf('info') === -1 || severities.lastIndexOf('warning') < severities.indexOf('info')).toBe(true);
-    expect(assessChange(m.store, m.snapshot, m.with('Plan', { A4: 140, D1: 5 }), { limit: 1 }).risks).toHaveLength(1);
+    expect(
+      severities.indexOf('info') === -1 ||
+        severities.lastIndexOf('warning') < severities.indexOf('info'),
+    ).toBe(true);
+    expect(
+      assessChange(m.store, m.snapshot, m.with('Plan', { A4: 140, D1: 5 }), { limit: 1 }).risks,
+    ).toHaveLength(1);
   });
 
   it('is deterministic, and every flag points at a cell that changed', () => {
@@ -118,9 +149,11 @@ describe('detectRisks', () => {
         const second = assessChange(m.store, m.snapshot, after);
         expect(second.risks).toEqual(first.risks);
         const changed = new Set<string>();
-        for (const s of first.diff.sheets) if (s.kind === 'modified') for (const c of s.cells) changed.add(`${c.rowId}:${c.colId}`);
+        for (const s of first.diff.sheets)
+          if (s.kind === 'modified') for (const c of s.cells) changed.add(`${c.rowId}:${c.colId}`);
         for (const c of first.semantic.changes) changed.add(`${c.rowId}:${c.colId}`);
-        for (const flag of first.risks) expect(changed.has(`${flag.rowId}:${flag.colId}`)).toBe(true);
+        for (const flag of first.risks)
+          expect(changed.has(`${flag.rowId}:${flag.colId}`)).toBe(true);
         expect(new Set(first.risks.map((r) => r.id)).size).toBe(first.risks.length);
       }),
       { numRuns: 60 },

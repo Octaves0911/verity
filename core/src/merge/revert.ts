@@ -23,8 +23,7 @@ export interface RevertOptions {
 
 export type RevertPlan =
   /** The current state already is what reverting would produce. */
-  | { type: 'no-changes' }
-  | { type: 'revert'; target: Hash; restoresTo: Hash; result: MergeResult };
+  { type: 'no-changes' } | { type: 'revert'; target: Hash; restoresTo: Hash; result: MergeResult };
 
 function checkRevertable(repo: Repo, target: Hash, parentIndex: number): Hash {
   const { head } = requireInitialized(repo);
@@ -33,10 +32,13 @@ function checkRevertable(repo: Repo, target: Hash, parentIndex: number): Hash {
   }
   const commit = getCommit(repo.store, target);
   if (!isAncestor(repo.store, target, headCommitHash(repo))) {
-    throw new RepoError('NOT_IN_HISTORY', 'That version is not part of this scenario\'s history');
+    throw new RepoError('NOT_IN_HISTORY', "That version is not part of this scenario's history");
   }
   if (commit.parents.length === 0) {
-    throw new RepoError('CANNOT_REVERT_ROOT', 'The first version has nothing before it to go back to');
+    throw new RepoError(
+      'CANNOT_REVERT_ROOT',
+      'The first version has nothing before it to go back to',
+    );
   }
   const parent = commit.parents[parentIndex];
   if (parent === undefined) {
@@ -82,11 +84,18 @@ export type RevertOutcome =
  * "Undo a version": adds a new version that reverses `target`. History is never rewritten, so the
  * original version and everything after it stay in the log, and the undo can itself be undone.
  */
-export function revertCommit(repo: Repo, target: Hash, options: RevertCommitOptions): RevertOutcome {
+export function revertCommit(
+  repo: Repo,
+  target: Hash,
+  options: RevertCommitOptions,
+): RevertOutcome {
   requireInitialized(repo);
   const plan = planRevert(repo, target, options);
   if (isDirty(repo)) {
-    throw new RepoError('DIRTY_WORKING_TREE', 'Save or discard your changes before undoing a version');
+    throw new RepoError(
+      'DIRTY_WORKING_TREE',
+      'Save or discard your changes before undoing a version',
+    );
   }
   if (plan.type === 'no-changes') return { status: 'no-changes' };
   if (plan.result.unresolved > 0) return { status: 'conflicts', result: plan.result };

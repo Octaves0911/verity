@@ -1,6 +1,13 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { formatValue, parseFormula, renderFormula, translateFormula, walkFormula, type FormulaNode } from '../src/index';
+import {
+  formatValue,
+  parseFormula,
+  renderFormula,
+  translateFormula,
+  walkFormula,
+  type FormulaNode,
+} from '../src/index';
 import { contextFor } from './formula-fixture';
 
 const ctx = contextFor();
@@ -9,7 +16,8 @@ const parse = (text: string): FormulaNode => {
   if (!result.ok) throw new Error(result.error);
   return result.ast;
 };
-const shift = (text: string, dRow: number, dCol: number) => renderFormula(translateFormula(parse(text), ctx, dRow, dCol), ctx);
+const shift = (text: string, dRow: number, dCol: number) =>
+  renderFormula(translateFormula(parse(text), ctx, dRow, dCol), ctx);
 
 describe('translateFormula', () => {
   it('moves relative references and keeps absolute parts', () => {
@@ -29,17 +37,28 @@ describe('translateFormula', () => {
   });
 
   it('moving and moving back gives the original formula, when nothing falls off the sheet', () => {
-    const textArb = fc.constantFrom('=A1+B2', '=SUM($A1:C$3)', "='My Sheet'!B2*C3", '=SUM(B:C)+SUM(2:4)', '=IF(D4>0,E5,$F$6)');
+    const textArb = fc.constantFrom(
+      '=A1+B2',
+      '=SUM($A1:C$3)',
+      "='My Sheet'!B2*C3",
+      '=SUM(B:C)+SUM(2:4)',
+      '=IF(D4>0,E5,$F$6)',
+    );
     fc.assert(
-      fc.property(textArb, fc.integer({ min: -3, max: 6 }), fc.integer({ min: -3, max: 3 }), (text, dRow, dCol) => {
-        const moved = translateFormula(parse(text), ctx, dRow, dCol);
-        let fellOff = false;
-        walkFormula(moved, (node) => {
-          if (node.t === 'err') fellOff = true;
-        });
-        if (fellOff) return;
-        expect(translateFormula(moved, ctx, -dRow, -dCol)).toEqual(parse(text));
-      }),
+      fc.property(
+        textArb,
+        fc.integer({ min: -3, max: 6 }),
+        fc.integer({ min: -3, max: 3 }),
+        (text, dRow, dCol) => {
+          const moved = translateFormula(parse(text), ctx, dRow, dCol);
+          let fellOff = false;
+          walkFormula(moved, (node) => {
+            if (node.t === 'err') fellOff = true;
+          });
+          if (fellOff) return;
+          expect(translateFormula(moved, ctx, -dRow, -dCol)).toEqual(parse(text));
+        },
+      ),
       { numRuns: 300 },
     );
   });

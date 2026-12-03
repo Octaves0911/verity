@@ -28,7 +28,12 @@ export interface Assessment {
 }
 
 /** Everything a reviewer needs about a change: the edits, what they did to the numbers, and risks. */
-export function assessChange(store: ObjectStore, before: Hash, after: Hash, options: RiskOptions = {}): Assessment {
+export function assessChange(
+  store: ObjectStore,
+  before: Hash,
+  after: Hash,
+  options: RiskOptions = {},
+): Assessment {
   const diff = diffSnapshots(store, before, after);
   const beforeEvaluation = evaluateSnapshot(store, before);
   const afterEvaluation = evaluateSnapshot(store, after);
@@ -36,8 +41,12 @@ export function assessChange(store: ObjectStore, before: Hash, after: Hash, opti
   const layoutsBefore = snapshotLayouts(store, before);
   const layoutsAfter = snapshotLayouts(store, after);
   const graph = buildDependencyGraph(store, after);
-  const isOutput = (sheet: string, row: string, col: string) => graph.directDependents({ sheet, row, col }).length === 0;
-  const risks = detectRisks({ diff, semantic, before: layoutsBefore, after: layoutsAfter }, { isOutput, ...options });
+  const isOutput = (sheet: string, row: string, col: string) =>
+    graph.directDependents({ sheet, row, col }).length === 0;
+  const risks = detectRisks(
+    { diff, semantic, before: layoutsBefore, after: layoutsAfter },
+    { isOutput, ...options },
+  );
   return {
     diff,
     semantic,

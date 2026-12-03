@@ -32,7 +32,9 @@ export function canonicalize(value: unknown): string {
       const keys = Object.keys(record)
         .filter((k) => record[k] !== undefined)
         .sort();
-      return '{' + keys.map((k) => JSON.stringify(k) + ':' + canonicalize(record[k])).join(',') + '}';
+      return (
+        '{' + keys.map((k) => JSON.stringify(k) + ':' + canonicalize(record[k])).join(',') + '}'
+      );
     }
     default:
       throw new Error(`Cannot canonicalize value of type ${typeof value}`);

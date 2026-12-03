@@ -114,11 +114,17 @@ export function importCsv(text: string, options: CsvImportOptions = {}): ImportR
   const clean = text.startsWith('\uFEFF') ? text.slice(1) : text;
   const rows = parseCsv(clean, options.delimiter ?? detectDelimiter(clean));
   if (rows.length > limits.maxRows) {
-    throw new ImportError('TOO_MANY_CELLS', `The file has more than ${limits.maxRows.toLocaleString('en-US')} rows`);
+    throw new ImportError(
+      'TOO_MANY_CELLS',
+      `The file has more than ${limits.maxRows.toLocaleString('en-US')} rows`,
+    );
   }
   const width = rows.reduce((max, row) => Math.max(max, row.length), 0);
   if (width > limits.maxCols) {
-    throw new ImportError('TOO_MANY_CELLS', `The file has more than ${limits.maxCols.toLocaleString('en-US')} columns`);
+    throw new ImportError(
+      'TOO_MANY_CELLS',
+      `The file has more than ${limits.maxCols.toLocaleString('en-US')} columns`,
+    );
   }
 
   const sheet = {
@@ -134,7 +140,10 @@ export function importCsv(text: string, options: CsvImportOptions = {}): ImportR
       const value = inferCsvValue(field);
       if (value === null) return;
       if (++cellCount > limits.maxCells) {
-        throw new ImportError('TOO_MANY_CELLS', `The file has more than ${limits.maxCells.toLocaleString('en-US')} cells`);
+        throw new ImportError(
+          'TOO_MANY_CELLS',
+          `The file has more than ${limits.maxCells.toLocaleString('en-US')} cells`,
+        );
       }
       if (typeof value === 'string' && value.startsWith('=') && field === value) {
         report.add({
@@ -183,7 +192,11 @@ function quote(field: string, delimiter: string): string {
 }
 
 /** Writes the computed values of one sheet as CSV. Formulas are written as their results. */
-export function exportCsv(store: ObjectStore, snapshotHash: Hash, options: CsvExportOptions = {}): CsvExport {
+export function exportCsv(
+  store: ObjectStore,
+  snapshotHash: Hash,
+  options: CsvExportOptions = {},
+): CsvExport {
   const snapshot = getSnapshot(store, snapshotHash);
   const sheetId = options.sheetId ?? snapshot.sheetOrder[0];
   if (sheetId === undefined || snapshot.sheets[sheetId] === undefined) {

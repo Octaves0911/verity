@@ -79,7 +79,9 @@ function cachedValue(cell: XLSX.CellObject): CalcValue {
     case 'b':
       return cell.v === true;
     case 'e':
-      return { error: ERROR_TEXT[cell.v as number] ?? (typeof cell.w === 'string' ? cell.w : '#VALUE!') };
+      return {
+        error: ERROR_TEXT[cell.v as number] ?? (typeof cell.w === 'string' ? cell.w : '#VALUE!'),
+      };
     case 'd':
       return cell.v instanceof Date ? (cell.v.getTime() - EXCEL_EPOCH_MS) / 86_400_000 : null;
     default:
@@ -121,7 +123,8 @@ function referenceExtents(sheets: RawSheet[]): Map<string, { rows: number; cols:
       tokens.forEach((token, i) => {
         const prev = tokens[i - 1];
         const qualifier =
-          prev?.kind === 'bang' && (tokens[i - 2]?.kind === 'ident' || tokens[i - 2]?.kind === 'qname')
+          prev?.kind === 'bang' &&
+          (tokens[i - 2]?.kind === 'ident' || tokens[i - 2]?.kind === 'qname')
             ? tokens[i - 2]!.text
             : prev?.kind === 'colon' && rangeSheet !== null
               ? rangeSheet
@@ -148,7 +151,12 @@ function referenceExtents(sheets: RawSheet[]): Map<string, { rows: number; cols:
   return extents;
 }
 
-function readRawSheet(name: string, ws: XLSX.WorkSheet, limits: ImportLimits, counter: { cells: number }): RawSheet {
+function readRawSheet(
+  name: string,
+  ws: XLSX.WorkSheet,
+  limits: ImportLimits,
+  counter: { cells: number },
+): RawSheet {
   const cells: RawCell[] = [];
   let usedRows = 0;
   let usedCols = 0;
@@ -204,7 +212,8 @@ const PART_CHECKS: Array<{
     test: (n) => /^xl\/(pivotTables|pivotCache)\//i.test(n),
     kind: 'pivot-tables-dropped',
     severity: 'warning',
-    message: 'Pivot tables were not imported. Their source data and the values they show are kept as plain cells.',
+    message:
+      'Pivot tables were not imported. Their source data and the values they show are kept as plain cells.',
   },
   {
     test: (n) => /^xl\/media\//i.test(n),
@@ -265,7 +274,10 @@ export function importXlsx(bytes: Uint8Array, options: ImportOptions = {}): Impo
       sheetRows: limits.maxRows,
     });
   } catch (error) {
-    throw new ImportError('CORRUPT_FILE', `The file could not be read: ${(error as Error).message}`);
+    throw new ImportError(
+      'CORRUPT_FILE',
+      `The file could not be read: ${(error as Error).message}`,
+    );
   }
 
   scanSheetXml(wb, report);
@@ -419,11 +431,20 @@ function convertCell(
         ? 'structured-reference'
         : 'formula-not-supported';
     const message = {
-      'external-link': 'Points into another workbook. The last saved value was kept instead of the formula.',
-      'structured-reference': 'Refers to a table column. The last saved value was kept instead of the formula.',
+      'external-link':
+        'Points into another workbook. The last saved value was kept instead of the formula.',
+      'structured-reference':
+        'Refers to a table column. The last saved value was kept instead of the formula.',
       'formula-not-supported': `Formula could not be read (${parsed.error}). The last saved value was kept.`,
     }[kind];
-    report.add({ kind, severity: 'warning', sheet: sheetName, cell: address, detail: `=${text}`, message });
+    report.add({
+      kind,
+      severity: 'warning',
+      sheet: sheetName,
+      cell: address,
+      detail: `=${text}`,
+      message,
+    });
     return withCachedValue(data, cachedValue(cell));
   }
 
@@ -434,7 +455,8 @@ function convertCell(
       severity: 'info',
       sheet: sheetName,
       cell: address,
-      message: 'This cell holds an error value; it was imported as a formula that returns that error.',
+      message:
+        'This cell holds an error value; it was imported as a formula that returns that error.',
     });
     return withCachedValue(data, value);
   }
@@ -467,7 +489,8 @@ function scanSheetXml(wb: XLSX.WorkBook, report: ReportBuilder): void {
             ? decoder.decode(Uint8Array.from(content as number[]))
             : '';
     if (text.includes('<dataValidations') || text.includes(':dataValidations')) validation++;
-    if (text.includes('<conditionalFormatting') || text.includes(':conditionalFormatting')) conditional++;
+    if (text.includes('<conditionalFormatting') || text.includes(':conditionalFormatting'))
+      conditional++;
   }
   if (validation > 0) {
     report.add({
@@ -485,12 +508,18 @@ function scanSheetXml(wb: XLSX.WorkBook, report: ReportBuilder): void {
   }
 }
 
-function importNames(wb: XLSX.WorkBook, sheets: SheetData[], report: ReportBuilder): Record<string, Json> {
+function importNames(
+  wb: XLSX.WorkBook,
+  sheets: SheetData[],
+  report: ReportBuilder,
+): Record<string, Json> {
   const out: Record<string, Json> = {};
   const seen = new Set<string>();
   const defined = wb.Workbook?.Names ?? [];
   // Workbook-wide names first, so a sheet-level name never hides one.
-  const ordered = [...defined].sort((a, b) => Number(a.Sheet !== undefined) - Number(b.Sheet !== undefined));
+  const ordered = [...defined].sort(
+    (a, b) => Number(a.Sheet !== undefined) - Number(b.Sheet !== undefined),
+  );
   for (const name of ordered) {
     const label = name.Name;
     if (!label || label.startsWith('_xlnm.') || label.startsWith('_xlfn.')) continue;
@@ -517,7 +546,11 @@ function importNames(wb: XLSX.WorkBook, sheets: SheetData[], report: ReportBuild
       continue;
     }
     if (/^"(?:[^"]|"")*"$/.test(ref)) {
-      define(out, label, namedRangeToJson({ kind: 'value', value: ref.slice(1, -1).replace(/""/g, '"') }));
+      define(
+        out,
+        label,
+        namedRangeToJson({ kind: 'value', value: ref.slice(1, -1).replace(/""/g, '"') }),
+      );
       seen.add(label.toLowerCase());
       continue;
     }
@@ -533,9 +566,14 @@ function importNames(wb: XLSX.WorkBook, sheets: SheetData[], report: ReportBuild
     }
     const ast = parsed.ast;
     if (ast.t === 'ref' || ast.t === 'range') {
-      const from = ast.t === 'ref' ? { row: ast.row, col: ast.col } : { row: ast.from.row, col: ast.from.col };
+      const from =
+        ast.t === 'ref' ? { row: ast.row, col: ast.col } : { row: ast.from.row, col: ast.from.col };
       const to = ast.t === 'ref' ? from : { row: ast.to.row, col: ast.to.col };
-      define(out, label, namedRangeToJson({ kind: 'range', sheet: ast.sheet ?? scope.id, from, to }));
+      define(
+        out,
+        label,
+        namedRangeToJson({ kind: 'range', sheet: ast.sheet ?? scope.id, from, to }),
+      );
       seen.add(label.toLowerCase());
     } else {
       skip('only cells, ranges and constants are supported');
@@ -545,7 +583,12 @@ function importNames(wb: XLSX.WorkBook, sheets: SheetData[], report: ReportBuild
 }
 
 function define(target: Record<string, Json>, key: string, value: Json): void {
-  Object.defineProperty(target, key, { value, enumerable: true, writable: true, configurable: true });
+  Object.defineProperty(target, key, {
+    value,
+    enumerable: true,
+    writable: true,
+    configurable: true,
+  });
 }
 
 const VALUE_TOLERANCE = 1e-9;

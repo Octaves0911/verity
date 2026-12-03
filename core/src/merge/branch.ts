@@ -18,7 +18,13 @@ export type MergePlan =
   | { type: 'up-to-date'; oursCommit: Hash; theirsCommit: Hash }
   /** This scenario has nothing the other lacks, so it can simply move forward. */
   | { type: 'fast-forward'; oursCommit: Hash; theirsCommit: Hash }
-  | { type: 'three-way'; oursCommit: Hash; theirsCommit: Hash; baseSnapshot: Hash; result: MergeResult };
+  | {
+      type: 'three-way';
+      oursCommit: Hash;
+      theirsCommit: Hash;
+      baseSnapshot: Hash;
+      result: MergeResult;
+    };
 
 function tipOf(repo: Repo, name: string): Hash {
   const tip = repo.refs.branches[name];

@@ -31,7 +31,12 @@ export function mergeBaseSnapshot(store: ObjectStore, a: Hash, b: Hash): Hash {
   let snapshot = getCommit(store, bases[0]!).snapshot;
   for (const next of bases.slice(1)) {
     const virtualBase = mergeBaseSnapshot(store, bases[0]!, next);
-    snapshot = mergeSnapshots(store, virtualBase, snapshot, getCommit(store, next).snapshot).snapshot;
+    snapshot = mergeSnapshots(
+      store,
+      virtualBase,
+      snapshot,
+      getCommit(store, next).snapshot,
+    ).snapshot;
   }
   return snapshot;
 }

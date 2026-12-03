@@ -27,7 +27,10 @@ describe('parseCellInput', () => {
 
   it('reads formulas and reports syntax errors instead of storing them', () => {
     expect(cellOf('=B4*C2')?.formula).toMatchObject({ t: 'bin', op: '*' });
-    expect(parseCellInput('=SUM(A1', ctx)).toMatchObject({ ok: false, error: expect.stringContaining(')') });
+    expect(parseCellInput('=SUM(A1', ctx)).toMatchObject({
+      ok: false,
+      error: expect.stringContaining(')'),
+    });
     expect(cellOf('=')).toEqual({ value: '=' });
   });
 
@@ -52,10 +55,18 @@ describe('cellInputText', () => {
 
   it('what the formula bar shows always reads back as the same cell', () => {
     const cellArb: fc.Arbitrary<CellData> = fc.oneof(
-      fc.double({ noNaN: true, noDefaultInfinity: true }).filter((n) => !Object.is(n, -0)).map((value) => ({ value })),
-      fc.string({ maxLength: 10 }).filter((s) => s !== '').map((value) => ({ value })),
+      fc
+        .double({ noNaN: true, noDefaultInfinity: true })
+        .filter((n) => !Object.is(n, -0))
+        .map((value) => ({ value })),
+      fc
+        .string({ maxLength: 10 })
+        .filter((s) => s !== '')
+        .map((value) => ({ value })),
       fc.boolean().map((value) => ({ value })),
-      fc.constantFrom('=SUM(A1:B3)', '=A1&"x"', "='My Sheet'!B2*2", '=IF(A1>0,1,-1)').map((text) => cellOf(text)!),
+      fc
+        .constantFrom('=SUM(A1:B3)', '=A1&"x"', "='My Sheet'!B2*2", '=IF(A1>0,1,-1)')
+        .map((text) => cellOf(text)!),
     );
     fc.assert(
       fc.property(cellArb, (cell) => {
@@ -68,8 +79,26 @@ describe('cellInputText', () => {
 
 describe('objectChildren', () => {
   it('lists what each object type points at', () => {
-    expect(objectChildren({ type: 'commit', snapshot: 's', parents: ['p1', 'p2'], author: { name: 'a' }, timestamp: 0, message: 'm' })).toEqual(['s', 'p1', 'p2']);
-    expect(objectChildren({ type: 'sheet', id: budget.id, name: 'x', rows: 'r', cols: 'c', buckets: { a: 'b1' } })).toEqual(['r', 'c', 'b1']);
+    expect(
+      objectChildren({
+        type: 'commit',
+        snapshot: 's',
+        parents: ['p1', 'p2'],
+        author: { name: 'a' },
+        timestamp: 0,
+        message: 'm',
+      }),
+    ).toEqual(['s', 'p1', 'p2']);
+    expect(
+      objectChildren({
+        type: 'sheet',
+        id: budget.id,
+        name: 'x',
+        rows: 'r',
+        cols: 'c',
+        buckets: { a: 'b1' },
+      }),
+    ).toEqual(['r', 'c', 'b1']);
     expect(objectChildren({ type: 'cell', value: 1 })).toEqual([]);
   });
 });

@@ -22,14 +22,31 @@ import { workbookArb } from './arbitraries';
 import { applyOps, opArb, type OpKind } from './diff-helpers';
 
 const KINDS: OpKind[] = [
-  'setCell', 'setCell', 'setCell', 'setCell', 'clearCell',
-  'insR', 'insC', 'delR', 'delC', 'movR', 'movC',
-  'rename', 'addSheet', 'delSheet', 'reorder', 'namedRange',
+  'setCell',
+  'setCell',
+  'setCell',
+  'setCell',
+  'clearCell',
+  'insR',
+  'insC',
+  'delR',
+  'delC',
+  'movR',
+  'movC',
+  'rename',
+  'addSheet',
+  'delSheet',
+  'reorder',
+  'namedRange',
 ];
 
 const opsArb = fc.array(opArb(KINDS), { maxLength: 10 });
 
-function scenario(workbook: Parameters<typeof writeWorkbook>[1], oursOps: Parameters<typeof applyOps>[2], theirsOps: Parameters<typeof applyOps>[2]) {
+function scenario(
+  workbook: Parameters<typeof writeWorkbook>[1],
+  oursOps: Parameters<typeof applyOps>[2],
+  theirsOps: Parameters<typeof applyOps>[2],
+) {
   const store = new MemoryObjectStore();
   const base = writeWorkbook(store, workbook);
   const ours = applyOps(store, base, oursOps, createSequentialIdGenerator('O'));
@@ -66,7 +83,11 @@ function cellOf(store: ObjectStore, hash: Hash | undefined) {
 }
 
 /** Every cell that only one side changed must come through; both-sided changes are conflicts or field merges. */
-function checkCellOracle(store: ObjectStore, snaps: { base: Hash; ours: Hash; theirs: Hash }, result: MergeResult) {
+function checkCellOracle(
+  store: ObjectStore,
+  snaps: { base: Hash; ours: Hash; theirs: Hash },
+  result: MergeResult,
+) {
   const baseSnap = getSnapshot(store, snaps.base);
   const merged = getSnapshot(store, result.snapshot);
   const ids = new Set(result.conflicts.map((c) => c.id));
@@ -138,7 +159,11 @@ describe('merge properties', () => {
           expect(new Set(sm.rows).size).toBe(sm.rows.length);
           expect(new Set(sm.cols).size).toBe(sm.cols.length);
           for (const side of [ours, theirs]) {
-            if (!getSnapshot(store, side).sheets[sheetId] || !getSnapshot(store, base).sheets[sheetId]) continue;
+            if (
+              !getSnapshot(store, side).sheets[sheetId] ||
+              !getSnapshot(store, base).sheets[sheetId]
+            )
+              continue;
             const sb = getSheet(store, base, sheetId);
             const ss = getSheet(store, side, sheetId);
             for (const row of ss.rows) if (!sb.rows.includes(row)) expect(sm.rows).toContain(row);
@@ -187,7 +212,12 @@ describe('merge properties', () => {
             else if (c.kind === 'axis-edit-delete' || c.kind === 'sheet-edit-delete') {
               // "keep" and "delete" mean the same thing from either side.
               out[c.id] = { choice: c.deletedBy === side ? 'delete' : 'keep' };
-            } else if (c.kind === 'cell' || c.kind === 'value' || c.kind === 'axis-move' || c.kind === 'sheet-add-add') {
+            } else if (
+              c.kind === 'cell' ||
+              c.kind === 'value' ||
+              c.kind === 'axis-move' ||
+              c.kind === 'sheet-add-add'
+            ) {
               out[c.id] = { choice: side };
             }
           }
@@ -244,7 +274,13 @@ describe('merge properties', () => {
         let result = mergeSnapshots(store, base, ours, theirs, resolutions);
         // Settling one conflict can reveal another (for example, keeping a row that a formula points at).
         for (let round = 0; round < 4 && result.unresolved > 0; round++) {
-          resolutions = { ...resolutions, ...resolveAll(result.conflicts.filter((c) => !c.resolved), pick) };
+          resolutions = {
+            ...resolutions,
+            ...resolveAll(
+              result.conflicts.filter((c) => !c.resolved),
+              pick,
+            ),
+          };
           result = mergeSnapshots(store, base, ours, theirs, resolutions);
         }
         expect(result.unresolved).toBe(0);

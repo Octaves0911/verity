@@ -131,9 +131,9 @@ describe('object store and workbook', () => {
     const sheet = createSheetData('S', 2, 2, newId);
     const store = new MemoryObjectStore();
     const base = writeWorkbook(store, { ...emptyWorkbook(), sheets: [sheet] });
-    expect(() =>
-      setCell(store, base, sheet.id, 'NOPE', sheet.cols[0]!, { value: 1 }),
-    ).toThrow(/Unknown row/);
+    expect(() => setCell(store, base, sheet.id, 'NOPE', sheet.cols[0]!, { value: 1 })).toThrow(
+      /Unknown row/,
+    );
     expect(() => insertRows(store, base, sheet.id, 0, [sheet.rows[0]!])).toThrow(/already present/);
     expect(() =>
       writeWorkbook(store, {

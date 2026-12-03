@@ -36,7 +36,11 @@ for (const [row, label, count] of labels) {
   sheet.cells[cellKey(row, cRole)] = { value: label };
   sheet.cells[cellKey(row, cCount)] = { value: count };
 }
-init(repo, { ...emptyWorkbook(), sheets: [sheet] }, { author, message: 'Start tracking hiring plan' });
+init(
+  repo,
+  { ...emptyWorkbook(), sheets: [sheet] },
+  { author, message: 'Start tracking hiring plan' },
+);
 
 const setCount = (row: string, value: number) =>
   updateWorking(repo, (store, snap) => setCell(store, snap, sheet.id, row, cCount, { value }));
@@ -59,7 +63,9 @@ console.log(`Merge status: ${first.status}`);
 if (first.status === 'conflicts') {
   for (const c of first.result.conflicts) {
     if (c.kind !== 'cell') continue;
-    console.log(`  Conflict on Engineers: base=${c.base?.value}, ours=${c.ours?.value}, theirs=${c.theirs?.value}`);
+    console.log(
+      `  Conflict on Engineers: base=${c.base?.value}, ours=${c.ours?.value}, theirs=${c.theirs?.value}`,
+    );
   }
   const resolutions = Object.fromEntries(
     first.result.conflicts.map((c) => [c.id, { choice: 'theirs' as const }]),
@@ -67,4 +73,6 @@ if (first.status === 'conflicts') {
   const done = mergeBranch(repo, 'Aggressive', { author, resolutions });
   console.log(`After choosing "Aggressive": ${done.status}`);
 }
-console.log(`Engineers=${countOf(rEng)}, Sales=${countOf(rSales)} (from Aggressive), Ops=${countOf(rOps)} (from main)`);
+console.log(
+  `Engineers=${countOf(rEng)}, Sales=${countOf(rSales)} (from Aggressive), Ops=${countOf(rOps)} (from main)`,
+);

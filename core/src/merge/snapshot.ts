@@ -43,7 +43,9 @@ function mergeRecord(
   const keys = new Set([...Object.keys(base), ...Object.keys(ours), ...Object.keys(theirs)]);
   for (const key of [...keys].sort()) {
     const has = (r: Record<string, Json>) => Object.prototype.hasOwnProperty.call(r, key);
-    const [b, o, t] = [base, ours, theirs].map((r) => (has(r) ? r[key] : undefined)) as Array<Json | undefined>;
+    const [b, o, t] = [base, ours, theirs].map((r) => (has(r) ? r[key] : undefined)) as Array<
+      Json | undefined
+    >;
     const pick = threeWay(b, o, t, sameJson);
     let value: Json | undefined;
     if (!pick.conflict) {
@@ -64,7 +66,13 @@ function mergeRecord(
       else if (resolution.choice === 'custom') value = resolution.value;
       else throw new MergeError(`"${resolution.choice}" cannot settle a value conflict`);
     }
-    if (value !== undefined) Object.defineProperty(out, key, { value, enumerable: true, writable: true, configurable: true });
+    if (value !== undefined)
+      Object.defineProperty(out, key, {
+        value,
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
   }
   return out;
 }
@@ -118,7 +126,10 @@ export function mergeSnapshots(
     else if (oh === bh) take(th);
     else if (th === bh) take(oh);
     else if (bh === undefined) {
-      const resolution = declareConflict(ctx, `sheet-add-add:${id}`, { kind: 'sheet-add-add', sheetId: id });
+      const resolution = declareConflict(ctx, `sheet-add-add:${id}`, {
+        kind: 'sheet-add-add',
+        sheetId: id,
+      });
       take(resolution?.choice === 'theirs' ? th : oh);
     } else if (oh === undefined || th === undefined) {
       const deletedBy: Side = oh === undefined ? 'ours' : 'theirs';
@@ -142,9 +153,20 @@ export function mergeSnapshots(
     }
   }
 
-  const sheetOrder = mergeAxis(ctx, 'sheet', null, b.sheetOrder, o.sheetOrder, t.sheetOrder, removedSheets);
+  const sheetOrder = mergeAxis(
+    ctx,
+    'sheet',
+    null,
+    b.sheetOrder,
+    o.sheetOrder,
+    t.sheetOrder,
+    removedSheets,
+  );
   const expected = Object.keys(sheets).sort();
-  if (sheetOrder.length !== expected.length || [...sheetOrder].sort().some((id, i) => id !== expected[i])) {
+  if (
+    sheetOrder.length !== expected.length ||
+    [...sheetOrder].sort().some((id, i) => id !== expected[i])
+  ) {
     throw new MergeError('Internal error: merged sheet list does not match the merged sheets');
   }
 
@@ -196,7 +218,14 @@ export function mergeSnapshots(
       targets,
     });
     if (resolution?.choice === 'custom') {
-      merged = setCell(store, merged, candidate.sheetId, candidate.rowId, candidate.colId, resolution.cell ?? null);
+      merged = setCell(
+        store,
+        merged,
+        candidate.sheetId,
+        candidate.rowId,
+        candidate.colId,
+        resolution.cell ?? null,
+      );
     }
   }
 
