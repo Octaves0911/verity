@@ -29,3 +29,5 @@ export {
 export * from './merge';
 export { loadSheet, putSheet, type Sheet } from './sheets';
 export * from './io';
+export { objectChildren } from './objects';
+export { cellInputText, parseCellInput, type CellInputResult } from './input';

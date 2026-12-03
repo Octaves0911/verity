@@ -55,6 +55,11 @@ export class MemoryObjectStore implements ObjectStore {
     return this.objects.has(hash);
   }
 
+  /** The stored canonical JSON for a hash, without parsing it. */
+  getRaw(hash: Hash): string | undefined {
+    return this.objects.get(hash);
+  }
+
   get size(): number {
     return this.objects.size;
   }

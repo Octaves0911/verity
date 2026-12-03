@@ -1,0 +1,209 @@
+import Dexie, { type DexieOptions, type Table } from 'dexie';
+import {
+  createRepo,
+  MemoryObjectStore,
+  objectChildren,
+  type Hash,
+  type RefState,
+  type Repo,
+} from '@verity/core';
+
+/**
+ * Browser storage for workbooks, in IndexedDB.
+ *
+ * Every workbook has its objects (content-addressed, immutable) and one record with its refs
+ * (scenarios, HEAD, working tree, ref log). Objects and refs are always written in the same
+ * transaction, so a save either happens completely or not at all.
+ */
+
+export interface WorkbookRecord {
+  id: string;
+  name: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface ObjectRecord {
+  workbookId: string;
+  hash: Hash;
+  /** Canonical JSON of the object. */
+  data: string;
+}
+
+export interface RefsRecord {
+  workbookId: string;
+  refs: RefState;
+  /** Increases on every save. Used to notice saves from another tab. */
+  version: number;
+  savedAt: number;
+}
+
+export class VerityDatabase extends Dexie {
+  workbooks!: Table<WorkbookRecord, string>;
+  objects!: Table<ObjectRecord, [string, string]>;
+  refs!: Table<RefsRecord, string>;
+
+  constructor(name = 'verity', options?: DexieOptions) {
+    super(name, options);
+    this.version(1).stores({
+      workbooks: 'id, updatedAt',
+      objects: '[workbookId+hash], workbookId',
+      refs: 'workbookId',
+    });
+  }
+}
+
+export type PersistErrorCode = 'WORKBOOK_NOT_FOUND' | 'CHANGED_ELSEWHERE';
+
+export class PersistError extends Error {
+  constructor(
+    public readonly code: PersistErrorCode,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'PersistError';
+  }
+}
+
+/** Ref log entries older than this are dropped when a workbook is opened (PRD: 30 days). */
+export const REFLOG_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** Everything that must survive a reload: scenario tips, HEAD, working tree and ref log targets. */
+export function persistRoots(refs: RefState): Hash[] {
+  const roots = new Set<Hash>(Object.values(refs.branches));
+  if (refs.head?.kind === 'detached') roots.add(refs.head.commit);
+  if (refs.working !== null) roots.add(refs.working);
+  for (const entry of refs.reflog) {
+    if (entry.from !== null) roots.add(entry.from);
+    if (entry.to !== null) roots.add(entry.to);
+  }
+  return [...roots];
+}
+
+export interface SaveHooks {
+  /** Test hook: runs inside the save transaction after the objects are written, before the refs. */
+  afterObjectsWritten?: () => void;
+}
+
+/**
+ * One open workbook: the engine's in-memory repo plus what has been saved of it.
+ * Objects are immutable, so anything saved once never needs saving again; a save writes only
+ * objects that are new and reachable from the refs.
+ */
+export class PersistentWorkbook {
+  private readonly saved: Set<Hash>;
+  /** Not in the database yet: the first save adds the workbook record too. */
+  private isNew = false;
+
+  private constructor(
+    private readonly db: VerityDatabase,
+    readonly record: WorkbookRecord,
+    readonly repo: Repo,
+    savedHashes: Iterable<Hash>,
+    private version: number,
+  ) {
+    this.saved = new Set(savedHashes);
+  }
+
+  /** Stores a new workbook (record, objects and refs) in a single transaction. */
+  static async create(
+    db: VerityDatabase,
+    record: WorkbookRecord,
+    repo: Repo,
+    hooks: SaveHooks = {},
+  ): Promise<PersistentWorkbook> {
+    const workbook = new PersistentWorkbook(db, record, repo, [], 0);
+    workbook.isNew = true;
+    await workbook.save(hooks);
+    return workbook;
+  }
+
+  static async open(db: VerityDatabase, id: string, now: () => number = Date.now): Promise<PersistentWorkbook> {
+    const [record, refs, objects] = await db.transaction('r', db.workbooks, db.refs, db.objects, () =>
+      Promise.all([
+        db.workbooks.get(id),
+        db.refs.get(id),
+        db.objects.where('workbookId').equals(id).toArray(),
+      ]),
+    );
+    if (!record || !refs) throw new PersistError('WORKBOOK_NOT_FOUND', 'This workbook no longer exists');
+    const state = structuredClone(refs.refs);
+    const cutoff = now() - REFLOG_RETENTION_MS;
+    state.reflog = state.reflog.filter((entry) => entry.timestamp >= cutoff);
+    const store = new MemoryObjectStore(objects.map((o) => [o.hash, o.data] as const));
+    const repo = createRepo({ store, refs: state, now });
+    return new PersistentWorkbook(db, record, repo, store.hashes(), refs.version);
+  }
+
+  /** Objects reachable from the refs that have not been saved yet, as (hash, JSON) pairs. */
+  private unsaved(): Array<[Hash, string]> {
+    const store = this.repo.store as MemoryObjectStore;
+    const found: Array<[Hash, string]> = [];
+    const seen = new Set<Hash>();
+    const stack = persistRoots(this.repo.refs);
+    while (stack.length > 0) {
+      const hash = stack.pop()!;
+      if (seen.has(hash) || this.saved.has(hash)) continue;
+      seen.add(hash);
+      const raw = store.getRaw(hash);
+      if (raw === undefined) continue; // a ref log entry for something never stored
+      found.push([hash, raw]);
+      const object = store.get(hash)!;
+      stack.push(...objectChildren(object));
+    }
+    return found;
+  }
+
+  /**
+   * Saves new objects and the current refs in one transaction. Throws `CHANGED_ELSEWHERE` if
+   * another tab saved this workbook since it was opened here; nothing is written then.
+   */
+  async save(hooks: SaveHooks = {}): Promise<{ objectsWritten: number }> {
+    const objects = this.unsaved();
+    const refs = structuredClone(this.repo.refs);
+    const nextVersion = this.version + 1;
+    const now = this.repo.now();
+    await this.db.transaction('rw', this.db.objects, this.db.refs, this.db.workbooks, async () => {
+      const current = await this.db.refs.get(this.record.id);
+      if (this.isNew) {
+        if (current) throw new PersistError('CHANGED_ELSEWHERE', 'A workbook with this ID already exists');
+        await this.db.workbooks.add({ ...this.record });
+      } else if (!current) {
+        throw new PersistError('WORKBOOK_NOT_FOUND', 'This workbook no longer exists');
+      } else if (current.version !== this.version) {
+        throw new PersistError(
+          'CHANGED_ELSEWHERE',
+          'This workbook was changed in another tab or window. Reload to see the latest version.',
+        );
+      }
+      await this.db.objects.bulkPut(
+        objects.map(([hash, data]) => ({ workbookId: this.record.id, hash, data })),
+      );
+      hooks.afterObjectsWritten?.();
+      await this.db.refs.put({ workbookId: this.record.id, refs, version: nextVersion, savedAt: now });
+      await this.db.workbooks.update(this.record.id, { updatedAt: now });
+    });
+    for (const [hash] of objects) this.saved.add(hash);
+    this.isNew = false;
+    this.version = nextVersion;
+    this.record.updatedAt = now;
+    return { objectsWritten: objects.length };
+  }
+
+  async rename(name: string): Promise<void> {
+    await this.db.workbooks.update(this.record.id, { name });
+    this.record.name = name;
+  }
+}
+
+export async function listWorkbookRecords(db: VerityDatabase): Promise<WorkbookRecord[]> {
+  return db.workbooks.orderBy('updatedAt').reverse().toArray();
+}
+
+export async function deleteWorkbookRecord(db: VerityDatabase, id: string): Promise<void> {
+  await db.transaction('rw', db.workbooks, db.refs, db.objects, async () => {
+    await db.objects.where('workbookId').equals(id).delete();
+    await db.refs.delete(id);
+    await db.workbooks.delete(id);
+  });
+}
