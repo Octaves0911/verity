@@ -37,50 +37,6 @@
   --brand-3: #db2777;
   color-scheme: light;
 }
-/*
- * Halloween skin (Kiroween): still a light theme, in parchment, pumpkin and deep purple.
- * Text colours meet WCAG AA against these surfaces too. Diff colours keep their meaning.
- */
-:root[data-skin='halloween'] {
-  --paper: #fbf6ee;
-  --surface: #fffdf9;
-  --ink: #1c1233;
-  --muted: #5b4d6b;
-  --line: #eadfce;
-  --line-strong: #cdbfae;
-  --header: #f5eefb;
-  --header-ink: #3b2a55;
-  --accent: #c2410c;
-  --accent-soft: #ffedd5;
-  --selection: rgba(109, 40, 217, 0.1);
-  --selection-line: #6d28d9;
-  --focus: #6d28d9;
-  --brand: #6d28d9;
-  --brand-2: #c2410c;
-  --brand-3: #ea580c;
-}
-:root[data-skin='halloween'] .btn-primary {
-  background: #2e1065;
-  border-color: #2e1065;
-  color: #fff7ed;
-}
-:root[data-skin='halloween'] .btn-primary:hover:not(:disabled) {
-  background: #c2410c;
-  border-color: #c2410c;
-}
-:root[data-skin='halloween'] body {
-  min-height: 100vh;
-  background:
-    radial-gradient(1200px 400px at 85% -10%, rgba(249, 115, 22, 0.1), transparent 60%),
-    radial-gradient(900px 380px at 0% 0%, rgba(109, 40, 217, 0.08), transparent 60%), var(--paper);
-  background-attachment: fixed;
-}
-/* The title glows like a lantern. */
-:root[data-skin='halloween'] .spook-title {
-  color: #2e1065;
-  text-shadow: 0 0 18px rgba(249, 115, 22, 0.35);
-}
-
 /* Decorations: fixed, behind nothing important, never catching a click. */
 .spook-layer {
   pointer-events: none;

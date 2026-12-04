@@ -14,24 +14,24 @@ seam so the AI can describe changes but never make them.
 
 ## Features
 
-| Area | What you can do |
-| --- | --- |
-| Spreadsheet | Edit cells and formulas (HyperFormula), number formats, copy/paste, fill, undo/redo, insert/delete/move rows and columns, freeze panes, several sheets, full keyboard use. |
-| Import / export | `.xlsx`, `.xlsm`, `.csv`, `.tsv`. Files are parsed, never run: macros are removed, and anything that cannot be imported exactly is listed in an import report. |
-| Scenario (branch) | Create, switch, rename and delete scenarios. Unsaved changes are never lost on a switch. Deleted scenarios and discarded changes can be brought back. |
-| Save version (commit) | Freeze changes with a message (drafted by AI if you want). Versions are immutable and content-addressed (SHA-256). |
-| History | A history graph with lanes for scenarios and merges; open any old version read-only. |
-| Compare (diff) | Edited cells and the calculated cells they moved, with distinct colour **and** symbol for changed, added, removed and impacted; final results ranked first; risk flags (sign flips, formulas typed over, large moves in results). |
-| Merge | Three-way merge by stable row/column IDs. Each conflict shows original, yours and theirs; pick one or type a value. Warnings must be acknowledged before merging. |
-| Undo a version (revert) | Creates a new version that reverses an old one; conflicts with later work are resolved like a merge. |
-| Compare scenarios | Key results of several scenarios side by side. |
-| Cell history (blame) | Every saved version that changed the selected cell: who, when, the message, and before → after. Merged-in changes are credited to the version that made them. |
-| Find what broke it (bisect) | Name a cell check (for example Plan!F16 is at least 12), a version where it held and one where it fails; Verity halves the search until it finds the first bad version and shows what it edited, with links to blame and undo. |
-| Change proposals (pull requests) | Propose merging a scenario, see what it changes, comment on cells, resolve comments, merge or close. |
-| Guard rules | Rules such as "every number in Plan!F2:F13 is at least 0" or "the sum of B2:B6 equals 100". Checked on screen, when saving, in proposals, and when merging (a merge that newly breaks a rule needs a tick). One click finds the version that broke a rule. |
-| Agents (MCP) | An MCP server (`/mcp`) lets an agent import a model, try ideas in scratch scenarios, compare, blame and bisect. |
-| Halloween theme | On by default for Kiroween: parchment, pumpkin and purple, with bats, a floating ghost, a flickering jack-o'-lantern, a dangling spider and fog on the home screen, and a ghost that rises when you save a version. The 🎃 button switches it off. Animations stop under reduced motion. |
-| AI | A plain-English summary of every comparison and proposal, and version-message drafts. Grounded: numbers not in the diff are removed. Works without AI using fixed-wording summaries. |
+| Area                             | What you can do                                                                                                                                                                                                                                                                             |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Spreadsheet                      | Edit cells and formulas (HyperFormula), number formats, copy/paste, fill, undo/redo, insert/delete/move rows and columns, freeze panes, several sheets, full keyboard use.                                                                                                                  |
+| Import / export                  | `.xlsx`, `.xlsm`, `.csv`, `.tsv`. Files are parsed, never run: macros are removed, and anything that cannot be imported exactly is listed in an import report.                                                                                                                              |
+| Scenario (branch)                | Create, switch, rename and delete scenarios. Unsaved changes are never lost on a switch. Deleted scenarios and discarded changes can be brought back.                                                                                                                                       |
+| Save version (commit)            | Freeze changes with a message (drafted by AI if you want). Versions are immutable and content-addressed (SHA-256).                                                                                                                                                                          |
+| History                          | A history graph with lanes for scenarios and merges; open any old version read-only.                                                                                                                                                                                                        |
+| Compare (diff)                   | Edited cells and the calculated cells they moved, with distinct colour **and** symbol for changed, added, removed and impacted; final results ranked first; risk flags (sign flips, formulas typed over, large moves in results).                                                           |
+| Merge                            | Three-way merge by stable row/column IDs. Each conflict shows original, yours and theirs; pick one or type a value. Warnings must be acknowledged before merging.                                                                                                                           |
+| Undo a version (revert)          | Creates a new version that reverses an old one; conflicts with later work are resolved like a merge.                                                                                                                                                                                        |
+| Compare scenarios                | Key results of several scenarios side by side.                                                                                                                                                                                                                                              |
+| Cell history (blame)             | Every saved version that changed the selected cell: who, when, the message, and before → after. Merged-in changes are credited to the version that made them.                                                                                                                               |
+| Find what broke it (bisect)      | Name a cell check (for example Plan!F16 is at least 12), a version where it held and one where it fails; Verity halves the search until it finds the first bad version and shows what it edited, with links to blame and undo.                                                              |
+| Change proposals (pull requests) | Propose merging a scenario, see what it changes, comment on cells, resolve comments, merge or close.                                                                                                                                                                                        |
+| Guard rules                      | Rules such as "every number in Plan!F2:F13 is at least 0" or "the sum of B2:B6 equals 100". Checked on screen, when saving, in proposals, and when merging (a merge that newly breaks a rule needs a tick). One click finds the version that broke a rule.                                  |
+| Agents (MCP)                     | An MCP server (`/mcp`) lets an agent import a model, try ideas in scratch scenarios, compare, blame and bisect.                                                                                                                                                                             |
+| Halloween clipart                | On by default for Kiroween: bats flying, a floating ghost, a flickering jack-o'-lantern, a dangling spider and fog on the home screen, and a ghost that rises when you save a version. Colours stay the light theme. The 🎃 button hides or shows it; animations stop under reduced motion. |
+| AI                               | A plain-English summary of every comparison and proposal, and version-message drafts. Grounded: numbers not in the diff are removed. Works without AI using fixed-wording summaries.                                                                                                        |
 
 ## Quick start
 
@@ -49,11 +49,11 @@ Click **Try the sample model**: a synthetic startup runway model opens with a sh
 AI runs through a Next.js route handler (`app/src/app/api/ai/route.ts`), so the API key stays on
 the server. Copy `.env.example` to `app/.env.local` and set:
 
-| Variable | Meaning |
-| --- | --- |
-| `ANTHROPIC_API_KEY` | Claude API key. Without it, the app uses its automatic summaries. |
-| `VERITY_AI_MODEL` | Optional. Defaults to `claude-haiku-5-5` (small and fast, PRD §9 cost control). |
-| `VERITY_AI_DISABLED` | Optional. `1` switches AI off server-wide. |
+| Variable             | Meaning                                                                         |
+| -------------------- | ------------------------------------------------------------------------------- |
+| `ANTHROPIC_API_KEY`  | Claude API key. Without it, the app uses its automatic summaries.               |
+| `VERITY_AI_MODEL`    | Optional. Defaults to `claude-haiku-5-5` (small and fast, PRD §9 cost control). |
+| `VERITY_AI_DISABLED` | Optional. `1` switches AI off server-wide.                                      |
 
 Users can also switch AI off, or hide cell values from it, under **AI settings** in the editor.
 
@@ -83,7 +83,11 @@ configuration (in Kiro: `.kiro/settings/mcp.json`):
   "mcpServers": {
     "verity": {
       "command": "node",
-      "args": ["/absolute/path/to/repo/mcp/dist/verity-mcp.mjs", "--root", "/absolute/path/to/models"]
+      "args": [
+        "/absolute/path/to/repo/mcp/dist/verity-mcp.mjs",
+        "--root",
+        "/absolute/path/to/models"
+      ]
     }
   }
 }
@@ -95,16 +99,16 @@ Try: "Import model.xlsx, create a scenario with base costs +8%, and compare runw
 
 Run from the repository root.
 
-| Command | What it does |
-| --- | --- |
-| `npm test` | Engine and app unit and property tests (Vitest + fast-check). |
-| `npm run lint` / `npm run typecheck` | ESLint and TypeScript strict checks. |
-| `npm run format` | Prettier. |
-| `npm run build --workspace app` | Production build. |
-| `npm run build --workspace app && npm run e2e --workspace app` | Browser tests (Playwright, installed Google Chrome) including axe accessibility scans. |
-| `PW_CHANNEL=msedge` or `PW_EXECUTABLE=/path/to/browser` | Run the browser tests in another installed Chromium-based browser. No Playwright browser download is needed. |
-| `npm run perf --workspace core` | Performance budgets including the 100,000-cell case. |
-| `npm run demo:merge --workspace core` (also `demo`, `demo:semantic`, `demo:revert`, `demo:io`) | Engine demos in the terminal. |
+| Command                                                                                        | What it does                                                                                                 |
+| ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `npm test`                                                                                     | Engine and app unit and property tests (Vitest + fast-check).                                                |
+| `npm run lint` / `npm run typecheck`                                                           | ESLint and TypeScript strict checks.                                                                         |
+| `npm run format`                                                                               | Prettier.                                                                                                    |
+| `npm run build --workspace app`                                                                | Production build.                                                                                            |
+| `npm run build --workspace app && npm run e2e --workspace app`                                 | Browser tests (Playwright, installed Google Chrome) including axe accessibility scans.                       |
+| `PW_CHANNEL=msedge` or `PW_EXECUTABLE=/path/to/browser`                                        | Run the browser tests in another installed Chromium-based browser. No Playwright browser download is needed. |
+| `npm run perf --workspace core`                                                                | Performance budgets including the 100,000-cell case.                                                         |
+| `npm run demo:merge --workspace core` (also `demo`, `demo:semantic`, `demo:revert`, `demo:io`) | Engine demos in the terminal.                                                                                |
 
 ## Architecture
 
@@ -163,14 +167,14 @@ Key decisions:
 
 ## Three-minute demo
 
-| Time | Beat | On screen |
-| --- | --- | --- |
-| 0:00-0:20 | Problem | A `Model_v7_FINAL_final.xlsx` email chain; nobody knows which change moved the board number. |
-| 0:20-1:00 | Scenario | Try the sample model. Create the scenario "More hiring", set Engineers (Inputs!B6) from 4 to 7. Compare (diff): runway falls from 14 to 10 months, cash turns negative, with an AI summary. Save version with an AI-drafted message. |
-| 1:00-1:40 | Merge | A second scenario sets Engineers to 2 and main sets it to 9. Merge: the conflict shows original, yours and theirs; choose one, tick the warnings, merge. |
-| 1:40-2:20 | Investigation | Runway should be at least 12 months. Find what broke it (bisect) lands on "Engineers to 6"; Who changed it? shows the cell history of Inputs!B6; Undo this version fixes it. |
-| 2:20-2:50 | Kiro and agents | Steering files, the on-save hook, the P15 counterexample that found a real grounding bug (see `docs/KIRO.md`), and an agent using the MCP server to try "base costs +8%". |
-| 2:50-3:00 | Close | "Version control for the spreadsheets that run the world's money." |
+| Time      | Beat            | On screen                                                                                                                                                                                                                            |
+| --------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0:00-0:20 | Problem         | A `Model_v7_FINAL_final.xlsx` email chain; nobody knows which change moved the board number.                                                                                                                                         |
+| 0:20-1:00 | Scenario        | Try the sample model. Create the scenario "More hiring", set Engineers (Inputs!B6) from 4 to 7. Compare (diff): runway falls from 14 to 10 months, cash turns negative, with an AI summary. Save version with an AI-drafted message. |
+| 1:00-1:40 | Merge           | A second scenario sets Engineers to 2 and main sets it to 9. Merge: the conflict shows original, yours and theirs; choose one, tick the warnings, merge.                                                                             |
+| 1:40-2:20 | Investigation   | Runway should be at least 12 months. Find what broke it (bisect) lands on "Engineers to 6"; Who changed it? shows the cell history of Inputs!B6; Undo this version fixes it.                                                         |
+| 2:20-2:50 | Kiro and agents | Steering files, the on-save hook, the P15 counterexample that found a real grounding bug (see `docs/KIRO.md`), and an agent using the MCP server to try "base costs +8%".                                                            |
+| 2:50-3:00 | Close           | "Version control for the spreadsheets that run the world's money."                                                                                                                                                                   |
 
 ## Limitations
 

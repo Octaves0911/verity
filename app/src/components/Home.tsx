@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react'
 import type { CreateWorkbookInput, WorkbookSummary } from '@/engine/api';
 import { engine } from '@/engine/client';
 import { authorName, setAuthorName } from '@/lib/settings';
-import { HomeScene, SkinToggle, useSkin } from './Halloween';
+import { HomeScene, SkinToggle } from './Halloween';
 import { Dialog } from './Dialog';
 import { SheetIcon, WorkbookCard } from './WorkbookCard';
 
@@ -14,7 +14,6 @@ const MAX_BYTES = 50 * 1024 * 1024;
 
 export function Home() {
   const router = useRouter();
-  const skin = useSkin();
   const fileInput = useRef<HTMLInputElement>(null);
   const [workbooks, setWorkbooks] = useState<WorkbookSummary[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -126,11 +125,6 @@ export function Home() {
               Version control for spreadsheets.{' '}
               <span className="hero-strong">Know what changed. Prove it.</span>
             </p>
-            {skin === 'halloween' && (
-              <p className="text-sm font-medium" style={{ color: 'var(--accent)' }}>
-                Something is haunting your numbers. Find out which version did it.
-              </p>
-            )}
           </header>
 
           <section aria-labelledby="start-heading" className="start-band space-y-4">

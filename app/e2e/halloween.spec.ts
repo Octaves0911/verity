@@ -1,11 +1,10 @@
 import { expect, test } from '@playwright/test';
 import { expectNoViolations } from './axe';
 
-test('the Halloween theme is on by default, can be switched off, and is remembered', async ({
+test('the Halloween clipart is on by default, the pumpkin button hides it, and the choice is remembered', async ({
   page,
 }) => {
   await page.goto('/');
-  await expect(page.locator('html')).toHaveAttribute('data-skin', 'halloween');
   const scene = page.getByTestId('halloween-scene');
   await expect(scene).toBeVisible();
   // Decorations are hidden from assistive technology and never take clicks.
@@ -16,10 +15,8 @@ test('the Halloween theme is on by default, can be switched off, and is remember
   const toggle = page.getByRole('button', { name: 'Halloween theme' });
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
   await toggle.click();
-  await expect(page.locator('html')).toHaveAttribute('data-skin', 'plain');
   await expect(scene).toHaveCount(0);
   await page.reload();
-  await expect(page.locator('html')).toHaveAttribute('data-skin', 'plain');
   await expect(page.getByTestId('halloween-scene')).toHaveCount(0);
   await page.getByRole('button', { name: 'Halloween theme' }).click();
   await expect(page.getByTestId('halloween-scene')).toBeVisible();

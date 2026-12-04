@@ -13,8 +13,8 @@ export function useSkin(): Skin | null {
   return skin;
 }
 
-/** Switches the Halloween skin on and off. `compact` shows only the pumpkin (same name). */
-export function SkinToggle({ compact = false }: { compact?: boolean }) {
+/** The pumpkin button: shows or hides the Halloween clipart. Just the emoji, greyed when off. */
+export function SkinToggle() {
   const skin = useSkin();
   if (skin === null) return null;
   const on = skin === 'halloween';
@@ -25,12 +25,11 @@ export function SkinToggle({ compact = false }: { compact?: boolean }) {
       aria-pressed={on}
       aria-label="Halloween theme"
       onClick={() => setSkin(on ? 'plain' : 'halloween')}
-      title={on ? 'Halloween theme is on: switch to plain' : 'Switch to the Halloween theme'}
+      title={on ? 'Halloween clipart is on: click to hide it' : 'Show the Halloween clipart'}
     >
-      <span aria-hidden="true" style={on ? undefined : { filter: 'grayscale(1)', opacity: 0.6 }}>
+      <span aria-hidden="true" style={on ? undefined : { filter: 'grayscale(1)', opacity: 0.55 }}>
         🎃
       </span>
-      {!compact && <span aria-hidden="true"> Halloween theme</span>}
     </button>
   );
 }

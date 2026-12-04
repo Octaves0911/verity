@@ -764,7 +764,7 @@ export function Editor({ workbookId }: { workbookId: string }) {
           onRecoverDiscarded={recoverDiscarded}
         />
         <div className="ml-auto flex items-center gap-2">
-          <SkinToggle compact />
+          <SkinToggle />
           <button type="button" className="btn" onClick={() => setRulesOpen(true)}>
             Guard rules
           </button>
