@@ -6,6 +6,7 @@
     "allowJs": false,
     "incremental": true,
     "plugins": [{ "name": "next" }],
+    "baseUrl": ".",
     "paths": { "@/*": ["./src/*"] }
   },
   "include": [
