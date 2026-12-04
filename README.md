@@ -30,7 +30,7 @@ seam so the AI can describe changes but never make them.
 | Change proposals (pull requests) | Propose merging a scenario, see what it changes, comment on cells, resolve comments, merge or close.                                                                                                                                                                                        |
 | Guard rules                      | Rules such as "every number in Plan!F2:F13 is at least 0" or "the sum of B2:B6 equals 100". Checked on screen, when saving, in proposals, and when merging (a merge that newly breaks a rule needs a tick). One click finds the version that broke a rule.                                  |
 | Agents (MCP)                     | An MCP server (`/mcp`) lets an agent import a model, try ideas in scratch scenarios, compare, blame and bisect.                                                                                                                                                                             |
-| Look | Two themes: **Halloween Night** (default, a modern dark theme with a moon, bats, a floating ghost, a flickering jack-o'-lantern, a spider and fog) and **Daylight** (clean light). The 🎃 button switches. Smooth transitions throughout; they stop under reduced motion. Both themes meet WCAG AA and are checked with axe. |
+| Look | Two themes: **Halloween Night** (default, a modern dark theme) and **Daylight** (clean light); the 🎃 button switches. In Halloween Night the app is haunted: a ghost possesses merge conflicts and calms when they are decided, bats swarm out of a merge, deleted things get a tombstone and rise again when restored, undo turns back time, bisect finds the culprit by lantern, pull requests leave by bat, risks drip blood, and pages materialise from mist (see `docs/HAUNTING.md`). Effects never block anything, never strobe, and are off with reduced motion. Both themes meet WCAG AA and are checked with axe. |
 | AI                               | A plain-English summary of every comparison and proposal, and version-message drafts. Grounded: numbers not in the diff are removed. Works without AI using fixed-wording summaries.                                                                                                        |
 
 ## Quick start
@@ -159,7 +159,7 @@ Key decisions:
 - 266 engine tests, 129 app tests and 5 MCP server tests, including fast-check properties named
   after PRD §14 (P1 to P11, P13 to P15). Shrunk counterexamples from real bugs are kept as
   regression tests.
-- 63 Playwright tests cover the user flows (first run, scenario, merge, investigation, review)
+- 70 Playwright tests cover the user flows (first run, scenario, merge, investigation, review)
   and run axe WCAG 2.1 AA scans on the main screens.
 - Performance (Node, Apple Silicon): 10,000 cells open in about 150 ms and diff + recalculation
   take about 500 ms (budget 1 s); 100,000 cells: about 1 s to open, about 2 s to diff and

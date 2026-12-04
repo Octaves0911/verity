@@ -4,8 +4,9 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react';
 import type { CreateWorkbookInput, WorkbookSummary } from '@/engine/api';
 import { engine } from '@/engine/client';
+import { haunt } from '@/lib/haunt';
 import { authorName, setAuthorName } from '@/lib/settings';
-import { HomeScene, SkinToggle } from './Halloween';
+import { HomeScene, SkinToggle, Tombstone } from './Halloween';
 import { Dialog } from './Dialog';
 import { CloneDialog } from './AccessDialogs';
 import { SheetIcon, WorkbookCard } from './WorkbookCard';
@@ -313,7 +314,10 @@ export function Home() {
               </ul>
             ) : workbooks.length === 0 ? (
               <div className="wb-empty">
-                <SheetIcon size={40} />
+                <span className="empty-sheet-icon">
+                  <SheetIcon size={40} />
+                </span>
+                <Tombstone className="empty-tomb" text="Nothing yet" />
                 <p>No workbooks yet. Import a file or try the sample model to begin.</p>
               </div>
             ) : shown.length === 0 ? (
@@ -349,6 +353,7 @@ export function Home() {
             if (!target) return;
             void engine
               .deleteWorkbook(target.id)
+              .then(() => haunt({ kind: 'buried', name: target.name }))
               .then(refresh)
               .catch((e: Error) => setError(e.message));
           }}

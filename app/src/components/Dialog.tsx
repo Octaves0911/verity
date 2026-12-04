@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { Tombstone } from './Halloween';
 
 export interface DialogProps {
   open: boolean;
@@ -43,7 +44,7 @@ export function Dialog({
     <dialog
       ref={ref}
       aria-labelledby={titleId}
-      className="m-auto max-w-md rounded-lg border p-0 backdrop:bg-black/40"
+      className={`m-auto max-w-md rounded-lg border p-0 backdrop:bg-black/40${danger ? ' dialog-danger' : ''}`}
       style={{
         background: 'var(--surface)',
         color: 'var(--ink)',
@@ -62,7 +63,12 @@ export function Dialog({
           onConfirm();
         }}
       >
-        <h2 id={titleId} className="text-lg font-semibold">
+        <h2 id={titleId} className="flex items-center gap-2 text-lg font-semibold">
+          {danger && (
+            <span className="dialog-tomb" aria-hidden="true">
+              <Tombstone />
+            </span>
+          )}
           {title}
         </h2>
         <div className="text-sm" style={{ color: 'var(--muted)' }}>

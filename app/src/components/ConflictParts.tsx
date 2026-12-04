@@ -62,7 +62,7 @@ export function ConflictCard({
   return (
     <section
       aria-labelledby={titleId}
-      className="space-y-3 rounded-lg border p-4"
+      className={`space-y-3 rounded-lg border p-4${conflict.resolved ? '' : ' possessed'}`}
       style={{
         borderColor: conflict.resolved ? 'var(--line)' : 'var(--diff-changed)',
         background: conflict.resolved ? 'var(--paper)' : 'var(--diff-changed-soft)',
@@ -199,7 +199,7 @@ export function OutcomeSection({
       )}
       {risks.length + warnings.length > 0 && (
         <div
-          className="space-y-2 rounded border p-3"
+          className="risk-drip space-y-2 rounded border p-3"
           style={{ borderColor: 'var(--diff-changed)', background: 'var(--diff-changed-soft)' }}
         >
           <h4 className="font-medium">Things to check</h4>

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { MergeChoices, RevertPreview, WorkbookState } from '@/engine/api';
 import { engine } from '@/engine/client';
 import { plural, relativeTime } from '@/lib/describe';
+import { ConflictGhost } from './Haunting';
 import { ConflictCard, needsAcknowledgement, OutcomeSection, riskKey } from './ConflictParts';
 
 export interface RevertScreenProps {
@@ -114,6 +115,7 @@ export function RevertScreen({ state, hash, onDone, onCancel }: RevertScreenProp
         </button>
       </div>
 
+      <ConflictGhost total={total} unresolved={total - decided} />
       <div className="min-h-0 flex-1 overflow-auto">
         <div className="mx-auto max-w-4xl space-y-5 px-4 py-4">
           {error && (

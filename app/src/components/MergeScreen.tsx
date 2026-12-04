@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { MergeChoices, MergePreview, WorkbookState } from '@/engine/api';
 import { engine } from '@/engine/client';
 import { plural } from '@/lib/describe';
+import { ConflictGhost } from './Haunting';
 import { ConflictCard, needsAcknowledgement, OutcomeSection, riskKey } from './ConflictParts';
 
 export interface MergeScreenProps {
@@ -124,6 +125,7 @@ export function MergeScreen({ state, theirs, proposal, onMerged, onCancel }: Mer
         </button>
       </div>
 
+      <ConflictGhost total={total} unresolved={total - decided} />
       <div className="min-h-0 flex-1 overflow-auto">
         <div className="mx-auto max-w-4xl space-y-5 px-4 py-4">
           {error && (

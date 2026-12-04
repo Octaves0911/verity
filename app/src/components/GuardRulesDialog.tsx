@@ -5,6 +5,7 @@ import type { NewRuleInput, RuleOriginView, RuleView } from '@/engine/api';
 import { CHECK_OPS } from '@/engine/check-ops';
 import { engine } from '@/engine/client';
 import { relativeTime } from '@/lib/describe';
+import { haunt } from '@/lib/haunt';
 
 export interface GuardRulesDialogProps {
   open: boolean;
@@ -103,6 +104,7 @@ export function GuardRulesDialog(props: GuardRulesDialogProps) {
     try {
       const origin = await engine.ruleOrigin(id);
       setOrigins((o) => ({ ...o, [id]: origin }));
+      if (origin.status === 'found') haunt({ kind: 'found' });
     } catch (e) {
       setError((e as Error).message);
       setOrigins((o) => {

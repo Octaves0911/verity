@@ -13,6 +13,7 @@ import type {
 } from '@/engine/api';
 import { engine } from '@/engine/client';
 import { plural } from '@/lib/describe';
+import { haunt } from '@/lib/haunt';
 import { parseTsv, toTsv } from '@/lib/grid/clipboard';
 import { addressOf, areaLabel, areaSize, type Area, type Pos } from '@/lib/grid/geometry';
 import type { Frozen } from '@/lib/grid/layout';
@@ -32,7 +33,7 @@ import { GuidedTour } from './GuidedTour';
 import { BisectScreen } from './BisectScreen';
 import { CellHistoryPanel } from './CellHistoryPanel';
 import { GuardRulesDialog } from './GuardRulesDialog';
-import { EditorSpooks, SkinToggle } from './Halloween';
+import { EditorSpooks, Ghost, SkinToggle } from './Halloween';
 import { ScenarioCompareScreen } from './ScenarioCompareScreen';
 import { ImportReportPanel } from './ImportReportPanel';
 import { SaveVersionDialog } from './SaveVersionDialog';
@@ -633,16 +634,21 @@ export function Editor({ workbookId }: { workbookId: string }) {
 
   const restoreScenario = async (name: string, as?: string): Promise<boolean> => {
     const result = await apply(() => engine.restoreScenario(name, as));
-    if (result) setNotice(`Brought back the scenario ${as ?? name}.`);
+    if (result) {
+      setNotice(`Brought back the scenario ${as ?? name}.`);
+      haunt({ kind: 'risen', name: as ?? name });
+    }
     return result !== null;
   };
 
   const recoverDiscarded = async (id: string): Promise<boolean> => {
     const result = await apply(() => engine.recoverDiscarded(id));
-    if (result)
+    if (result) {
       setNotice(
         'Brought back the discarded changes. They are unsaved; save a version to keep them.',
       );
+      haunt({ kind: 'risen', name: 'Your discarded changes' });
+    }
     return result !== null;
   };
 
@@ -699,6 +705,7 @@ export function Editor({ workbookId }: { workbookId: string }) {
       setState(next);
       setDeleteScenario(null);
       setNotice(`Deleted the scenario ${name}.`);
+      haunt({ kind: 'buried', name });
     } catch (error) {
       if ((error as { code?: string }).code === 'UNMERGED_BRANCH')
         setDeleteScenario({ name, unmerged: true });
@@ -769,6 +776,7 @@ export function Editor({ workbookId }: { workbookId: string }) {
   if (loadError) {
     return (
       <main className="mx-auto max-w-xl space-y-4 p-10">
+        <Ghost className="vanished-ghost" mood="calm" />
         <h1 className="text-xl font-semibold">This workbook could not be opened</h1>
         <p style={{ color: 'var(--muted)' }}>{loadError}</p>
         <Link href="/" className="btn">
@@ -1115,6 +1123,7 @@ export function Editor({ workbookId }: { workbookId: string }) {
             afterSwitch(next);
             void reload(next);
             setNotice(summary);
+            haunt({ kind: 'rewound' });
           }}
         />
       )}
@@ -1135,6 +1144,7 @@ export function Editor({ workbookId }: { workbookId: string }) {
             afterSwitch(next);
             void reload(next);
             setNotice(summary);
+            haunt({ kind: 'merged' });
           }}
         />
       )}
@@ -1411,9 +1421,13 @@ export function Editor({ workbookId }: { workbookId: string }) {
           const id = confirmDelete;
           setConfirmDelete(null);
           if (!id) return;
+          const name = state.sheets.find((x) => x.id === id)?.name ?? 'the sheet';
           void apply(
             () => engine.deleteSheet(id),
-            (next) => setSheetId(next.sheets[0]!.id),
+            (next) => {
+              setSheetId(next.sheets[0]!.id);
+              haunt({ kind: 'buried', name });
+            },
           );
         }}
       >

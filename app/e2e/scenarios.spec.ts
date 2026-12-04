@@ -163,7 +163,10 @@ test('deleting a scenario with unmerged work asks twice; discarding asks once', 
   const warning = page.getByRole('dialog', { name: 'This scenario has work nowhere else' });
   await expect(warning).toBeVisible();
   await warning.getByRole('button', { name: 'Delete anyway' }).click();
-  await expect(await openScenarios(page)).not.toContainText('Scratch');
+  const after = await openScenarios(page);
+  // Gone from the scenarios, and kept under Recently deleted.
+  await expect(after.getByRole('list', { name: 'All scenarios' })).not.toContainText('Scratch');
+  await expect(after.getByRole('region', { name: 'Recently deleted' })).toContainText('Scratch');
   await page.keyboard.press('Escape');
 
   await setEngineers(page, '8');

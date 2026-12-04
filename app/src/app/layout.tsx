@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import '@fontsource-variable/inter';
 import '@fontsource-variable/space-grotesk';
 import '@fontsource-variable/jetbrains-mono';
+import { HauntOverlay } from '@/components/Haunting';
 import { THEME_BOOT_SCRIPT } from '@/lib/skin';
 import './globals.css';
 
@@ -25,7 +26,10 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
       </head>
-      <body>{children}</body>
+      <body>
+        {children}
+        <HauntOverlay />
+      </body>
     </html>
   );
 }

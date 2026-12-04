@@ -5,6 +5,7 @@ import type { BisectView, CheckOp, LogItem, WorkbookState } from '@/engine/api';
 import { CHECK_OPS } from '@/engine/check-ops';
 import { engine } from '@/engine/client';
 import { relativeTime } from '@/lib/describe';
+import { haunt } from '@/lib/haunt';
 
 export interface BisectScreenProps {
   state: WorkbookState;
@@ -88,7 +89,9 @@ export function BisectScreen(props: BisectScreenProps) {
     setError(null);
     setResult(null);
     try {
-      setResult(await engine.bisect({ good, bad, cell, op, value }));
+      const found = await engine.bisect({ good, bad, cell, op, value });
+      setResult(found);
+      if (found.status === 'found') haunt({ kind: 'found' });
     } catch (e) {
       setError((e as Error).message);
     } finally {
