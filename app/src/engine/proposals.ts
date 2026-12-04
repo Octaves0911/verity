@@ -32,6 +32,8 @@ export interface ProposalSummary {
   status: ProposalRecord['status'];
   comments: number;
   openComments: number;
+  /** Set when it was raised from a clone. */
+  origin?: ProposalRecord['origin'];
 }
 
 export interface CommentView {
@@ -89,6 +91,7 @@ export function summarize(record: ProposalRecord): ProposalSummary {
     status: record.status,
     comments: record.comments.length,
     openComments: record.comments.filter((c) => !c.resolved).length,
+    ...(record.origin ? { origin: record.origin } : {}),
   };
 }
 

@@ -26,6 +26,20 @@ export interface WorkbookRecord {
   rules?: GuardRule[];
   /** A small picture of the workbook for the home screen, worked out after it last changed. */
   preview?: WorkbookPreview;
+  /** Who created it: the first admin. Missing on workbooks made before roles existed. */
+  owner?: string;
+  /** More admins, besides the owner. */
+  admins?: string[];
+  /** Set on a clone: the workbook it was cloned from. */
+  upstream?: UpstreamLink;
+}
+
+export interface UpstreamLink {
+  workbookId: string;
+  /** The upstream's name when it was cloned (shown if it has since gone). */
+  name: string;
+  /** The scenario of the upstream that is followed, normally "main". */
+  branch: string;
 }
 
 /** What a workbook card shows: the top-left corner of the first sheet, and a few counts. */
@@ -83,6 +97,8 @@ export interface ProposalRecord {
   status: 'open' | 'merged' | 'closed';
   mergedCommit: string | null;
   comments: ProposalComment[];
+  /** Set when the proposal comes from a clone: where it was pushed from. */
+  origin?: { workbookId: string; workbookName: string; branch: string };
 }
 
 export class VerityDatabase extends Dexie {
@@ -297,6 +313,12 @@ export class PersistentWorkbook {
     this.version = nextVersion;
     this.record.updatedAt = now;
     return { objectsWritten: objects.length };
+  }
+
+  /** Changes settings of the workbook record (not part of its versions). */
+  async patchRecord(patch: Partial<Pick<WorkbookRecord, 'admins' | 'owner' | 'upstream'>>) {
+    await this.db.workbooks.update(this.record.id, patch);
+    Object.assign(this.record, patch);
   }
 
   async setRules(rules: GuardRule[]): Promise<void> {

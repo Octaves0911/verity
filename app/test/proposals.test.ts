@@ -132,6 +132,7 @@ describe('change proposals', () => {
     const { engine, dbName, workbookId } = await setup();
     await engine.createProposal({ title: 'Hire', source: 'More hiring', target: 'main' });
     const reloaded = openTab(dbName);
+    await reloaded.engine.setAuthor({ name: 'Aman' });
     tabs.push(reloaded);
     await reloaded.engine.openWorkbook(workbookId);
     expect((await reloaded.engine.listProposals()).map((p) => p.title)).toEqual(['Hire']);

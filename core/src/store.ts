@@ -46,6 +46,23 @@ export class MemoryObjectStore implements ObjectStore {
     return hash;
   }
 
+  /**
+   * Adds objects given as (hash, canonical JSON) pairs, for example from another repository.
+   * Each hash is checked against its content, so a damaged or forged pair is refused.
+   * Returns how many were new.
+   */
+  addRaw(entries: Iterable<readonly [Hash, string]>): number {
+    let added = 0;
+    for (const [hash, serialized] of entries) {
+      if (this.objects.has(hash)) continue;
+      if (sha256Hex(serialized) !== hash)
+        throw new Error(`Object ${hash} does not match its content`);
+      this.objects.set(hash, serialized);
+      added++;
+    }
+    return added;
+  }
+
   get(hash: Hash): VerityObject | undefined {
     const serialized = this.objects.get(hash);
     return serialized === undefined ? undefined : (JSON.parse(serialized) as VerityObject);

@@ -1,5 +1,8 @@
 import {
   addSheet as addSheetCore,
+  ancestors,
+  moveBranch,
+  MemoryObjectStore,
   allBranchTips,
   bucketOf,
   cellInputText,
@@ -96,8 +99,11 @@ import {
   type SaveHooks,
   type VerityDatabase,
 } from './persist';
+import { adminList, isControlled, READ_ONLY_MESSAGE, roleOf, sameName } from './access';
 import { buildCompare } from './compare';
+import { copyReachable, transfer } from './sharing';
 import { buildPreview } from './preview';
+import type { PullRequestResult, UpstreamStatus } from './api';
 import { previewMerge as previewMergeView, type MergeChoices } from './merge-view';
 import { previewRevert as previewRevertView } from './revert-view';
 import { cellHistoryView, runBisect, type BisectInput } from './investigate';
@@ -120,7 +126,8 @@ import { summarizeChanges } from './summary';
 
 export class ServiceError extends Error {
   constructor(
-    public readonly code: 'NO_WORKBOOK_OPEN' | 'INVALID_INPUT' | 'UNRESOLVED_CONFLICTS',
+    public readonly code:
+      'NO_WORKBOOK_OPEN' | 'INVALID_INPUT' | 'UNRESOLVED_CONFLICTS' | 'FORBIDDEN',
     message: string,
   ) {
     super(message);
@@ -129,6 +136,10 @@ export class ServiceError extends Error {
 }
 
 /** How many edit steps can be undone. */
+/** Scenarios Verity keeps for itself (fetched upstream, pull request heads): not listed in the UI. */
+const HIDDEN_SCENARIO_PREFIXES = ['upstream/', 'pr/'];
+const isHiddenScenario = (name: string) =>
+  HIDDEN_SCENARIO_PREFIXES.some((prefix) => name.startsWith(prefix));
 /** Most guard rules per workbook. */
 const RULE_LIMIT = 50;
 const UNDO_LIMIT = 200;
@@ -178,6 +189,17 @@ export class EngineService implements AsyncEngine {
     return result;
   }
 
+  /** Like `run`, for calls that change the workbook: only an admin of it may make them. */
+  private write<T>(task: () => T | Promise<T>): Promise<T> {
+    return this.run(() => {
+      this.requireAdmin();
+      return task();
+    });
+  }
+  private requireAdmin(): void {
+    if (roleOf(this.open().record, this.author.name) !== 'admin')
+      throw new ServiceError('FORBIDDEN', READ_ONLY_MESSAGE);
+  }
   private open(): PersistentWorkbook {
     if (!this.current) throw new ServiceError('NO_WORKBOOK_OPEN', 'Open a workbook first');
     return this.current;
@@ -230,7 +252,15 @@ export class EngineService implements AsyncEngine {
           : { kind: 'detached', commit: head.commit },
       headCommit: headCommitHash(wb.repo),
       dirty: isDirty(wb.repo),
-      branches: listBranches(wb.repo),
+      branches: listBranches(wb.repo).filter((b) => !isHiddenScenario(b.name)),
+      access: {
+        controlled: isControlled(wb.record),
+        role: roleOf(wb.record, this.author.name),
+        owner: wb.record.owner ?? null,
+        admins: adminList(wb.record),
+        user: this.author.name,
+      },
+      upstream: wb.record.upstream ?? null,
       sheets: this.layouts(working).map((l) => ({
         id: l.id,
         name: l.name,
@@ -355,6 +385,9 @@ export class EngineService implements AsyncEngine {
           name: record.name,
           createdAt: record.createdAt,
           updatedAt: record.updatedAt,
+          role: roleOf(record, this.author.name),
+          ...(record.owner ? { owner: record.owner } : {}),
+          ...(record.upstream ? { upstreamName: record.upstream.name } : {}),
           ...(preview ? { preview } : {}),
         });
       }
@@ -369,6 +402,9 @@ export class EngineService implements AsyncEngine {
       if (clean === '') throw new ServiceError('INVALID_INPUT', 'A workbook needs a name');
       if (clean.length > 120)
         throw new ServiceError('INVALID_INPUT', 'Keep the name under 120 characters');
+      const record = await this.db.workbooks.get(id);
+      if (record && roleOf(record, this.author.name) !== 'admin')
+        throw new ServiceError('FORBIDDEN', 'Only an admin can rename this workbook.');
       await renameWorkbookRecord(this.db, id, clean);
       if (this.current?.record.id === id) this.current.record.name = clean;
     });
@@ -395,7 +431,7 @@ export class EngineService implements AsyncEngine {
       const time = this.now();
       this.current = await PersistentWorkbook.create(
         this.db,
-        { id: newId(), name, createdAt: time, updatedAt: time },
+        { id: newId(), name, createdAt: time, updatedAt: time, owner: this.author.name },
         repo,
         this.hooks(),
       );
@@ -417,6 +453,9 @@ export class EngineService implements AsyncEngine {
 
   deleteWorkbook(id: string) {
     return this.run(async () => {
+      const record = await this.db.workbooks.get(id);
+      if (record && roleOf(record, this.author.name) !== 'admin')
+        throw new ServiceError('FORBIDDEN', 'Only an admin can delete this workbook.');
       if (this.current?.record.id === id) {
         this.current = null;
         this.evaluation = null;
@@ -427,7 +466,7 @@ export class EngineService implements AsyncEngine {
   }
 
   renameWorkbook(name: string) {
-    return this.run(async () => {
+    return this.write(async () => {
       const clean = name.trim();
       if (clean === '') throw new ServiceError('INVALID_INPUT', 'A workbook needs a name');
       await this.open().rename(clean);
@@ -496,7 +535,7 @@ export class EngineService implements AsyncEngine {
   }
 
   setCells(sheetId: string, edits: CellEditInput[]) {
-    return this.run((): Promise<EditResult> => {
+    return this.write((): Promise<EditResult> => {
       const wb = this.open();
       const working = requireInitialized(wb.repo).working;
       const snap = getSnapshot(wb.repo.store, working);
@@ -545,7 +584,7 @@ export class EngineService implements AsyncEngine {
   }
 
   discardChanges() {
-    return this.run(() =>
+    return this.write(() =>
       this.durable((wb) => discardCore(wb.repo)).then(() => {
         this.resetUndo();
         return this.state();
@@ -554,7 +593,7 @@ export class EngineService implements AsyncEngine {
   }
 
   undo() {
-    return this.run(async () => {
+    return this.write(async () => {
       const wb = this.open();
       const previous = this.undoStack.at(-1);
       if (previous === undefined) return this.state();
@@ -567,7 +606,7 @@ export class EngineService implements AsyncEngine {
   }
 
   redo() {
-    return this.run(async () => {
+    return this.write(async () => {
       const wb = this.open();
       const next = this.redoStack.at(-1);
       if (next === undefined) return this.state();
@@ -580,7 +619,7 @@ export class EngineService implements AsyncEngine {
   }
 
   insertRows(sheetId: string, index: number, count: number) {
-    return this.run(() =>
+    return this.write(() =>
       this.editWorking((store, snap) =>
         insertRowsCore(
           store,
@@ -594,7 +633,7 @@ export class EngineService implements AsyncEngine {
   }
 
   deleteRows(sheetId: string, first: number, count: number) {
-    return this.run(() =>
+    return this.write(() =>
       this.editWorking((store, snap) => {
         const rows = this.sheetIn(snap, sheetId).rows.slice(first, first + checkCount(count));
         return rows.length === 0 ? snap : deleteRowsCore(store, snap, sheetId, rows);
@@ -603,7 +642,7 @@ export class EngineService implements AsyncEngine {
   }
 
   insertCols(sheetId: string, index: number, count: number) {
-    return this.run(() =>
+    return this.write(() =>
       this.editWorking((store, snap) =>
         insertColsCore(
           store,
@@ -617,7 +656,7 @@ export class EngineService implements AsyncEngine {
   }
 
   deleteCols(sheetId: string, first: number, count: number) {
-    return this.run(() =>
+    return this.write(() =>
       this.editWorking((store, snap) => {
         const cols = this.sheetIn(snap, sheetId).cols.slice(first, first + checkCount(count));
         return cols.length === 0 ? snap : deleteColsCore(store, snap, sheetId, cols);
@@ -631,7 +670,7 @@ export class EngineService implements AsyncEngine {
     target: CellWindow,
     options: { cut?: boolean } = {},
   ) {
-    return this.run(() =>
+    return this.write(() =>
       this.editWorking((store, snap) => {
         const sheet = this.sheetIn(snap, sheetId);
         const ctx = createFormulaContext(this.layouts(snap), sheetId);
@@ -694,7 +733,7 @@ export class EngineService implements AsyncEngine {
   }
 
   clearCells(sheetId: string, area: CellWindow) {
-    return this.run(() =>
+    return this.write(() =>
       this.editWorking((store, snap) => {
         const sheet = this.sheetIn(snap, sheetId);
         const edits: CellEdit[] = [];
@@ -713,7 +752,7 @@ export class EngineService implements AsyncEngine {
   }
 
   formatCells(sheetId: string, area: CellWindow, format: string | null) {
-    return this.run(() =>
+    return this.write(() =>
       this.editWorking((store, snap) => {
         if (format !== null && (typeof format !== 'string' || format.length > 255)) {
           throw new ServiceError('INVALID_INPUT', 'That number format is not valid');
@@ -743,7 +782,7 @@ export class EngineService implements AsyncEngine {
   }
 
   addSheet(name?: string) {
-    return this.run(() =>
+    return this.write(() =>
       this.editWorking((store, snap) => {
         const existing = new Set(this.layouts(snap).map((l) => l.name.toLowerCase()));
         let candidate = name?.trim() || 'Sheet';
@@ -759,7 +798,7 @@ export class EngineService implements AsyncEngine {
   }
 
   renameSheet(sheetId: string, name: string) {
-    return this.run(async () => {
+    return this.write(async () => {
       const clean = name.trim();
       if (clean === '') throw new ServiceError('INVALID_INPUT', 'A sheet needs a name');
       const wb = this.open();
@@ -773,7 +812,7 @@ export class EngineService implements AsyncEngine {
   }
 
   deleteSheet(sheetId: string) {
-    return this.run(async () => {
+    return this.write(async () => {
       const wb = this.open();
       if (this.layouts(requireInitialized(wb.repo).working).length <= 1) {
         throw new ServiceError('INVALID_INPUT', 'A workbook needs at least one sheet');
@@ -783,7 +822,7 @@ export class EngineService implements AsyncEngine {
   }
 
   commit(input: { message: string; body?: string }) {
-    return this.run(() =>
+    return this.write(() =>
       this.durable((wb) =>
         commitVersion(wb.repo, { message: input.message, body: input.body, author: this.author }),
       ).then((commit) => ({ commit, state: this.state() })),
@@ -808,7 +847,7 @@ export class EngineService implements AsyncEngine {
   }
 
   createBranch(name: string, options: { from?: Hash; switchTo?: boolean } = {}) {
-    return this.run(() =>
+    return this.write(() =>
       this.durable((wb) => {
         createBranchCore(wb.repo, name.trim(), options.from ? { from: options.from } : {});
         // A scenario created at the current version can take unsaved changes along.
@@ -830,13 +869,13 @@ export class EngineService implements AsyncEngine {
   }
 
   renameBranch(from: string, to: string) {
-    return this.run(() =>
+    return this.write(() =>
       this.durable((wb) => renameBranchCore(wb.repo, from, to)).then(() => this.state()),
     );
   }
 
   deleteBranch(name: string, options: { force?: boolean } = {}) {
-    return this.run(() =>
+    return this.write(() =>
       this.durable((wb) => deleteBranchCore(wb.repo, name, options)).then(() => this.state()),
     );
   }
@@ -936,7 +975,7 @@ export class EngineService implements AsyncEngine {
   }
 
   mergeBranch(branch: string, options: { message?: string; resolutions?: Resolutions } = {}) {
-    return this.run(() =>
+    return this.write(() =>
       this.durable((wb) => mergeCore(wb.repo, branch, { author: this.author, ...options })).then(
         (outcome) => {
           if (outcome.status !== 'conflicts') this.resetUndo();
@@ -967,7 +1006,7 @@ export class EngineService implements AsyncEngine {
     branch: string,
     options: { choices?: MergeChoices; message?: string; proposalId?: string },
   ) {
-    return this.run(() => {
+    return this.write(() => {
       // Rule warnings are for the screen; merging only needs the conflicts decided.
       const { preview, resolutions } = previewMergeView(
         this.open().repo,
@@ -1009,7 +1048,7 @@ export class EngineService implements AsyncEngine {
   }
 
   completeRevert(commit: Hash, options: { choices?: MergeChoices; message?: string }) {
-    return this.run(() => {
+    return this.write(() => {
       const wb = this.open();
       const { preview, resolutions } = previewRevertView(wb.repo, commit, options.choices ?? {});
       if (preview.status === 'not-allowed')
@@ -1092,7 +1131,7 @@ export class EngineService implements AsyncEngine {
   }
 
   addRule(input: NewRuleInput) {
-    return this.run(async () => {
+    return this.write(async () => {
       const wb = this.open();
       const name = input.name.trim();
       if (name === '') throw new ServiceError('INVALID_INPUT', 'Give the rule a name');
@@ -1118,7 +1157,7 @@ export class EngineService implements AsyncEngine {
   }
 
   deleteRule(id: string) {
-    return this.run(async () => {
+    return this.write(async () => {
       const wb = this.open();
       const rules = (wb.record.rules ?? []).filter((r) => r.id !== id);
       await wb.setRules(rules);
@@ -1133,6 +1172,228 @@ export class EngineService implements AsyncEngine {
       const rule = (wb.record.rules ?? []).find((r) => r.id === id);
       if (!rule) throw new ServiceError('INVALID_INPUT', 'That rule no longer exists');
       return ruleOriginView(wb.repo, headCommitHash(wb.repo), rule);
+    });
+  }
+
+  /* Access, clones and pull requests --------------------------------------- */
+
+  /** Sets the admins besides the owner. Only an admin can; the owner always stays one. */
+  setAdmins(names: string[]) {
+    return this.write(async () => {
+      const wb = this.open();
+      if (!isControlled(wb.record))
+        throw new ServiceError(
+          'INVALID_INPUT',
+          'Set your name on the home page first: roles follow the name.',
+        );
+      const clean: string[] = [];
+      for (const raw of names) {
+        const name = raw.trim();
+        if (name === '' || sameName(name, wb.record.owner ?? '')) continue;
+        if (name.length > 60)
+          throw new ServiceError('INVALID_INPUT', 'Keep names under 60 letters');
+        if (!clean.some((n) => sameName(n, name))) clean.push(name);
+      }
+      if (clean.length > 20) throw new ServiceError('INVALID_INPUT', 'At most 20 admins');
+      await wb.patchRecord({ admins: clean });
+      return this.state();
+    });
+  }
+
+  /** Copies a workbook's main scenario into a new workbook of your own that remembers its origin. */
+  cloneWorkbook(sourceId: string, name?: string) {
+    return this.run(async () => {
+      const source = await this.db.workbooks.get(sourceId);
+      if (!source) throw new ServiceError('INVALID_INPUT', 'That workbook no longer exists');
+      const from =
+        this.current?.record.id === sourceId
+          ? this.current.repo
+          : await readStoredRepo(this.db, sourceId);
+      const branch = from?.refs.defaultBranch ?? 'main';
+      const tip = from?.refs.branches[branch];
+      if (!from || tip === undefined)
+        throw new ServiceError('INVALID_INPUT', 'That workbook has nothing to clone yet');
+      const title = (name ?? '').trim() || `${source.name} (clone)`;
+      if (title.length > 120)
+        throw new ServiceError('INVALID_INPUT', 'Keep the name under 120 characters');
+      await this.closeCurrent();
+      // Only saved versions of the main scenario travel; the original's unsaved edits stay behind.
+      const repo = createRepo({ store: copyReachable(from.store, [tip]), now: this.now });
+      repo.refs.defaultBranch = branch;
+      moveBranch(repo, branch, tip, 'clone');
+      repo.refs.head = { kind: 'branch', name: branch };
+      repo.refs.working = getCommit(repo.store, tip).snapshot;
+      const time = this.now();
+      this.current = await PersistentWorkbook.create(
+        this.db,
+        {
+          id: newId(),
+          name: title,
+          createdAt: time,
+          updatedAt: time,
+          owner: this.author.name,
+          upstream: { workbookId: sourceId, name: source.name, branch },
+        },
+        repo,
+        this.hooks(),
+      );
+      return this.state();
+    });
+  }
+
+  /** How a clone stands against its original: versions to pull, versions to propose, its pull requests. */
+  upstreamStatus(branch?: string) {
+    return this.run(async (): Promise<UpstreamStatus | null> => {
+      const wb = this.open();
+      const link = wb.record.upstream;
+      if (!link) return null;
+      const none = { exists: false, name: link.name, behind: 0, ahead: 0, pullRequests: [] };
+      const up = await readStoredRepo(this.db, link.workbookId);
+      const upTip = up?.refs.branches[link.branch];
+      if (!up || upTip === undefined) return none;
+      const own = Object.entries(wb.repo.refs.branches)
+        .filter(([n]) => !isHiddenScenario(n))
+        .map(([, tip]) => tip);
+      const have = ancestors(wb.repo.store, own);
+      const theirs = ancestors(up.store, [upTip]);
+      let behind = 0;
+      for (const hash of theirs) if (!have.has(hash)) behind++;
+      const head = wb.repo.refs.head;
+      const name = branch ?? (head?.kind === 'branch' ? head.name : wb.repo.refs.defaultBranch);
+      const tip = wb.repo.refs.branches[name];
+      let ahead = 0;
+      if (tip !== undefined)
+        for (const hash of ancestors(wb.repo.store, [tip])) if (!theirs.has(hash)) ahead++;
+      const proposals = await this.db.proposals
+        .where('workbookId')
+        .equals(link.workbookId)
+        .toArray();
+      const upName = (await this.db.workbooks.get(link.workbookId))?.name ?? link.name;
+      return {
+        exists: true,
+        name: upName,
+        behind,
+        ahead,
+        pullRequests: proposals
+          .filter((p) => p.origin?.workbookId === wb.record.id)
+          .map((p) => ({
+            number: p.number,
+            title: p.title,
+            status: p.status,
+            branch: p.origin!.branch,
+          }))
+          .sort((a, b) => b.number - a.number),
+      };
+    });
+  }
+
+  /**
+   * "Pull upstream changes", first half: bring the original's latest main into this clone as the
+   * scenario upstream/main. The UI then merges it like any other scenario (with the conflict editor).
+   */
+  fetchUpstream() {
+    return this.write(async (): Promise<{ branch: string; incoming: number }> => {
+      const wb = this.open();
+      const link = wb.record.upstream;
+      if (!link) throw new ServiceError('INVALID_INPUT', 'This workbook is not a clone');
+      const up = await readStoredRepo(this.db, link.workbookId);
+      const tip = up?.refs.branches[link.branch];
+      if (!up || tip === undefined)
+        throw new ServiceError(
+          'INVALID_INPUT',
+          'The workbook this was cloned from no longer exists',
+        );
+      transfer(up.store, wb.repo.store as MemoryObjectStore, [tip]);
+      const name = `upstream/${link.branch}`;
+      if (wb.repo.refs.branches[name] !== tip)
+        await this.durable((w) => moveBranch(w.repo, name, tip, 'fetch upstream'));
+      const own = Object.entries(wb.repo.refs.branches)
+        .filter(([n]) => !isHiddenScenario(n))
+        .map(([, t]) => t);
+      const have = ancestors(wb.repo.store, own);
+      let incoming = 0;
+      for (const hash of ancestors(wb.repo.store, [tip])) if (!have.has(hash)) incoming++;
+      return { branch: name, incoming };
+    });
+  }
+
+  /**
+   * Raises a pull request from a scenario of this clone into the original's main: the versions are
+   * copied into the original as a scenario of its own (pr/N) and a proposal opens there for its
+   * admins to review. Raising it again for the same scenario updates the open one.
+   */
+  raisePullRequest(input: { title: string; description?: string; branch?: string }) {
+    return this.run(async (): Promise<PullRequestResult> => {
+      const wb = this.open();
+      const link = wb.record.upstream;
+      if (!link) throw new ServiceError('INVALID_INPUT', 'Only a clone can raise a pull request');
+      const title = input.title.trim();
+      if (title === '') throw new ServiceError('INVALID_INPUT', 'Give the pull request a title');
+      const head = wb.repo.refs.head;
+      const branch = input.branch ?? (head?.kind === 'branch' ? head.name : '');
+      const tip = wb.repo.refs.branches[branch];
+      if (tip === undefined || isHiddenScenario(branch))
+        throw new ServiceError('INVALID_INPUT', 'Pick a scenario of this workbook');
+      if (isDirty(wb.repo))
+        throw new ServiceError(
+          'INVALID_INPUT',
+          'Save a version first: a pull request carries saved versions only.',
+        );
+      const upRecord = await this.db.workbooks.get(link.workbookId);
+      if (!upRecord)
+        throw new ServiceError(
+          'INVALID_INPUT',
+          'The workbook this was cloned from no longer exists',
+        );
+      const up = await PersistentWorkbook.open(this.db, link.workbookId, this.now);
+      const upTip = up.repo.refs.branches[link.branch];
+      if (upTip === undefined)
+        throw new ServiceError('INVALID_INPUT', 'The original has no main scenario to merge into');
+      transfer(wb.repo.store, up.repo.store as MemoryObjectStore, [tip]);
+      if (isAncestor(up.repo.store, tip, upTip))
+        throw new ServiceError(
+          'INVALID_INPUT',
+          'Nothing to propose: the original already has every version of this scenario.',
+        );
+      const proposals = await this.db.proposals
+        .where('workbookId')
+        .equals(link.workbookId)
+        .toArray();
+      const existing = proposals.find(
+        (p) =>
+          p.status === 'open' &&
+          p.origin?.workbookId === wb.record.id &&
+          p.origin.branch === branch,
+      );
+      const number = existing?.number ?? proposals.reduce((n, p) => Math.max(n, p.number), 0) + 1;
+      moveBranch(up.repo, `pr/${number}`, tip, existing ? 'update pull request' : 'pull request');
+      await up.save(this.hooks());
+      const time = this.now();
+      if (existing) {
+        await this.db.proposals.update(existing.id, {
+          title,
+          description: (input.description ?? existing.description).trim(),
+          updatedAt: time,
+        });
+      } else {
+        await this.db.proposals.add({
+          id: newId(),
+          workbookId: link.workbookId,
+          number,
+          title,
+          description: (input.description ?? '').trim(),
+          source: `pr/${number}`,
+          target: link.branch,
+          author: this.author.name,
+          createdAt: time,
+          updatedAt: time,
+          status: 'open',
+          mergedCommit: null,
+          comments: [],
+          origin: { workbookId: wb.record.id, workbookName: wb.record.name, branch },
+        });
+      }
+      return { number, updated: existing !== undefined, upstreamName: upRecord.name };
     });
   }
 
@@ -1181,7 +1442,7 @@ export class EngineService implements AsyncEngine {
   }
 
   createProposal(input: { title: string; description?: string; source: string; target: string }) {
-    return this.run(async () => {
+    return this.write(async () => {
       const wb = this.open();
       const title = input.title.trim();
       if (title === '') throw new ServiceError('INVALID_INPUT', 'Give the proposal a title');
@@ -1256,6 +1517,11 @@ export class EngineService implements AsyncEngine {
   setProposalStatus(id: string, status: 'open' | 'closed') {
     return this.run(async () => {
       const record = await this.proposalRecord(id);
+      if (
+        roleOf(this.open().record, this.author.name) !== 'admin' &&
+        !sameName(record.author, this.author.name)
+      )
+        throw new ServiceError('FORBIDDEN', 'Only an admin or the author can close a proposal.');
       if (record.status === 'merged')
         throw new ServiceError('INVALID_INPUT', 'This proposal is already merged');
       return this.proposalView(await this.updateProposal(id, (p) => ({ ...p, status })));
@@ -1300,7 +1566,7 @@ export class EngineService implements AsyncEngine {
   }
 
   restoreScenario(name: string, as?: string) {
-    return this.run(() => {
+    return this.write(() => {
       const lost = this.lostScenarios().find((entry) => entry.name === name);
       if (!lost)
         throw new ServiceError(
@@ -1316,7 +1582,7 @@ export class EngineService implements AsyncEngine {
   }
 
   recoverDiscarded(id: Hash) {
-    return this.run(async () => {
+    return this.write(async () => {
       const wb = this.open();
       const entry = wb.repo.refs.reflog.find(
         (e) => e.ref === 'working' && e.action === 'discard' && e.from === id,
@@ -1345,7 +1611,7 @@ export class EngineService implements AsyncEngine {
   }
 
   revert(commit: Hash, options: { resolutions?: Resolutions; message?: string } = {}) {
-    return this.run(() =>
+    return this.write(() =>
       this.durable((wb) => revertCommit(wb.repo, commit, { author: this.author, ...options })).then(
         (outcome) => {
           if (outcome.status === 'reverted') this.resetUndo();

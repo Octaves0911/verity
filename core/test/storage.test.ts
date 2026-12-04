@@ -87,3 +87,17 @@ describe('storage size', () => {
     expect(report.ok).toBe(true);
   }, 120_000);
 });
+
+describe('MemoryObjectStore.addRaw', () => {
+  it('copies objects between stores, keeps hashes, skips known ones, refuses forged pairs', () => {
+    const a = new MemoryObjectStore();
+    const hash = a.put({ type: 'cell', value: 42 });
+    const b = new MemoryObjectStore();
+    expect(b.addRaw(a.entries())).toBe(1);
+    expect(b.get(hash)).toEqual({ type: 'cell', value: 42 });
+    expect(b.addRaw(a.entries())).toBe(0);
+    expect(() => new MemoryObjectStore().addRaw([[hash, '{"type":"cell","value":43}']])).toThrow(
+      /does not match/,
+    );
+  });
+});

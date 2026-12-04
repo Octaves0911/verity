@@ -73,6 +73,11 @@ export interface WorkbookSummary {
   updatedAt: number;
   /** A small picture of the first sheet and a few counts, when it could be worked out. */
   preview?: WorkbookPreview;
+  /** What the current user may do with it. */
+  role: 'admin' | 'member';
+  owner?: string;
+  /** Set on a clone: the name of the workbook it came from. */
+  upstreamName?: string;
 }
 
 export interface SheetSummary {
@@ -97,6 +102,42 @@ export interface WorkbookState {
   saveError: { code: string; message: string } | null;
   canUndo: boolean;
   canRedo: boolean;
+  /** What the current user (the name set on the home page) may do here. */
+  access: {
+    /** Roles apply only when the owner has set a name. */
+    controlled: boolean;
+    role: 'admin' | 'member';
+    owner: string | null;
+    /** The owner first, then the other admins. */
+    admins: string[];
+    user: string;
+  };
+  /** Set on a clone: the workbook it came from. */
+  upstream: { workbookId: string; name: string; branch: string } | null;
+}
+
+export interface UpstreamStatus {
+  /** False when the original has been deleted. */
+  exists: boolean;
+  name: string;
+  /** Versions of the original's main that this clone does not have. */
+  behind: number;
+  /** Versions of the chosen scenario that the original does not have. */
+  ahead: number;
+  /** This clone's pull requests, newest first. */
+  pullRequests: Array<{
+    number: number;
+    title: string;
+    status: 'open' | 'merged' | 'closed';
+    branch: string;
+  }>;
+}
+
+export interface PullRequestResult {
+  number: number;
+  /** An open pull request for the same scenario was updated instead of a new one raised. */
+  updated: boolean;
+  upstreamName: string;
 }
 
 export interface CellView {
@@ -279,6 +320,20 @@ export interface EngineApi {
   closeWorkbook(): void;
   deleteWorkbook(id: string): void;
   renameWorkbook(name: string): WorkbookState;
+  /** Sets the admins besides the owner (admins only). */
+  setAdmins(names: string[]): WorkbookState;
+  /** Copies a workbook's main scenario into a new workbook of your own; opens it. */
+  cloneWorkbook(sourceId: string, name?: string): WorkbookState;
+  /** A clone's standing against its original; null when this is not a clone. */
+  upstreamStatus(branch?: string): UpstreamStatus | null;
+  /** Brings the original's latest main in as the scenario upstream/main, ready to merge. */
+  fetchUpstream(): { branch: string; incoming: number };
+  /** Raises (or updates) a pull request from a scenario of this clone into the original. */
+  raisePullRequest(input: {
+    title: string;
+    description?: string;
+    branch?: string;
+  }): PullRequestResult;
   /** Renames a stored workbook without opening it. */
   renameStoredWorkbook(id: string, name: string): void;
 
@@ -409,6 +464,11 @@ export const ENGINE_METHODS = [
   'deleteWorkbook',
   'renameWorkbook',
   'renameStoredWorkbook',
+  'setAdmins',
+  'cloneWorkbook',
+  'upstreamStatus',
+  'fetchUpstream',
+  'raisePullRequest',
   'getState',
   'getSheet',
   'setCells',

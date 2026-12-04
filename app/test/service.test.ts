@@ -192,6 +192,7 @@ describe('engine service through the worker boundary', () => {
     const a = tab(name);
     const { state, sheetId } = await blankWorkbook(a);
     const b = tab(name);
+    await b.setAuthor({ name: 'Aman' });
     await b.openWorkbook(state.workbookId);
 
     await a.createBranch('From tab A');
@@ -202,6 +203,7 @@ describe('engine service through the worker boundary', () => {
     expect((await b.getState()).dirty).toBe(false);
 
     const fresh = tab(name);
+    await fresh.setAuthor({ name: 'Aman' });
     const reopened = await fresh.openWorkbook(state.workbookId);
     expect(reopened.branches.map((br) => br.name)).toEqual(['main', 'From tab A']);
   });
