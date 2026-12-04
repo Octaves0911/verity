@@ -923,3 +923,13 @@ dialog.palette::backdrop {
   color: var(--diff-changed);
   background: var(--diff-changed-soft);
 }
+
+.tile-sub {
+  padding: 0 0.15rem;
+  font-size: 0.78rem;
+  line-height: 1.25;
+  color: var(--muted);
+}
+.tile-art-demo {
+  background: var(--header);
+}

@@ -955,7 +955,7 @@ export function Editor({ workbookId }: { workbookId: string }) {
       </header>
 
       <EditorSpooks saved={savedCount} />
-      <GuidedTour enabled={state.name.endsWith('(sample)')} />
+      <GuidedTour kind={state.demo ? 'demo' : state.name.endsWith('(sample)') ? 'sample' : null} />
 
       {viewingOld && (
         <div

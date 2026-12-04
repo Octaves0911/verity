@@ -99,6 +99,23 @@ export function Home() {
     }
   };
 
+  /** The full demo: history, scenarios, a pending conflict, proposals, rules and a clone. */
+  const tryDemo = async () => {
+    setError(null);
+    setBusy('Building the full demo…');
+    try {
+      const response = await fetch('/samples/startup-runway.xlsx');
+      if (!response.ok) throw new Error('The sample model could not be loaded.');
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      await engine.setAuthor({ name: authorName() });
+      const state = await engine.createShowcase({ fileName: 'startup-runway.xlsx', bytes });
+      router.push(`/w/${state.workbookId}`);
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy(null);
+    }
+  };
+
   const onDrop = (event: DragEvent) => {
     event.preventDefault();
     setDragging(false);
@@ -169,7 +186,7 @@ export function Home() {
               </form>
             </div>
             <div
-              className="grid gap-4 sm:grid-cols-3"
+              className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
               data-testid="drop-zone"
               data-dragging={dragging || undefined}
             >
@@ -183,6 +200,7 @@ export function Home() {
                   <span className="tile-plus">+</span>
                 </span>
                 <span className="tile-label">Blank workbook</span>
+                <span className="tile-sub">An empty sheet to start from</span>
               </button>
               <button
                 type="button"
@@ -194,6 +212,20 @@ export function Home() {
                   <SampleArt />
                 </span>
                 <span className="tile-label">Try the sample model</span>
+                <span className="tile-sub">A 12-month cash runway model</span>
+              </button>
+              <button
+                type="button"
+                className="tile"
+                disabled={busy !== null}
+                onClick={() => void tryDemo()}
+                data-testid="demo-tile"
+              >
+                <span className="tile-art tile-art-demo" aria-hidden="true">
+                  <DemoArt />
+                </span>
+                <span className="tile-label">Try the full demo</span>
+                <span className="tile-sub">Branches, merges, a conflict, proposals and more</span>
               </button>
               <button
                 type="button"
@@ -205,6 +237,7 @@ export function Home() {
                   <UploadArt />
                 </span>
                 <span className="tile-label">Import a file</span>
+                <span className="tile-sub">Excel or CSV, up to 50 MB</span>
               </button>
             </div>
             <p className="text-center text-sm" style={{ color: 'var(--muted)' }}>
@@ -405,6 +438,46 @@ function UploadArt() {
         strokeLinecap="round"
         strokeLinejoin="round"
       />
+    </svg>
+  );
+}
+
+/** A little version graph for the demo tile: main, a merged scenario and a waiting one. */
+function DemoArt() {
+  return (
+    <svg viewBox="0 0 140 80" width="140" height="80" focusable="false">
+      <g fill="none" strokeWidth="2.5" strokeLinecap="round">
+        <path d="M14 22H126" stroke="var(--brand)" />
+        <path d="M34 22C44 22 44 56 58 56H86C98 56 98 22 108 22" stroke="var(--diff-added)" />
+        <path d="M58 22C66 22 66 10 76 10H100" stroke="var(--diff-changed)" strokeDasharray="4 4" />
+      </g>
+      {[14, 34, 58, 108, 126].map((x) => (
+        <circle
+          key={x}
+          cx={x}
+          cy="22"
+          r="5"
+          fill="var(--surface)"
+          stroke="var(--brand)"
+          strokeWidth="2.5"
+        />
+      ))}
+      <circle cx="58" cy="56" r="4.5" fill="var(--diff-added)" />
+      <circle cx="86" cy="56" r="4.5" fill="var(--diff-added)" />
+      <circle cx="76" cy="10" r="4.5" fill="var(--diff-changed)" />
+      <circle cx="100" cy="10" r="4.5" fill="var(--diff-changed)" />
+      <text x="108" y="47" fontSize="9" fill="var(--muted)" fontFamily="ui-monospace, monospace">
+        merge
+      </text>
+      <text
+        x="104"
+        y="14"
+        fontSize="9"
+        fill="var(--diff-changed)"
+        fontFamily="ui-monospace, monospace"
+      >
+        conflict
+      </text>
     </svg>
   );
 }

@@ -32,6 +32,8 @@ export interface WorkbookRecord {
   admins?: string[];
   /** Set on a clone: the workbook it was cloned from. */
   upstream?: UpstreamLink;
+  /** The full demo workbook: the guided tour explains its history. */
+  demo?: boolean;
 }
 
 export interface UpstreamLink {

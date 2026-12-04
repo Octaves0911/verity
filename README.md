@@ -44,6 +44,14 @@ npm run dev --workspace app     # http://localhost:3000
 
 Click **Try the sample model**: a synthetic startup runway model opens with a short guided tour.
 
+Click **Try the full demo** to see every feature at once. It builds a workbook with two weeks of
+history by three people: a scenario already merged (with its merge version), one waiting with a
+conflict, one ready to merge, a dropped scenario you can bring back, a version that was undone,
+two failing guard rules and the version that broke them, proposals (merged, conflicting, ready,
+and one raised from a clone), comments pinned to cells, and a clone four versions behind its
+original. A guided tour says where to find each. Set your name on the home page first to see roles
+too.
+
 ### Turning on AI (optional)
 
 AI runs through a Next.js route handler (`app/src/app/api/ai/route.ts`), so the API key stays on
@@ -148,7 +156,7 @@ Key decisions:
 
 ## Testing
 
-- 266 engine tests, 121 app tests and 5 MCP server tests, including fast-check properties named
+- 266 engine tests, 129 app tests and 5 MCP server tests, including fast-check properties named
   after PRD §14 (P1 to P11, P13 to P15). Shrunk counterexamples from real bugs are kept as
   regression tests.
 - 43 Playwright tests cover the user flows (first run, scenario, merge, investigation, review)

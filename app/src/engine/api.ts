@@ -114,6 +114,8 @@ export interface WorkbookState {
   };
   /** Set on a clone: the workbook it came from. */
   upstream: { workbookId: string; name: string; branch: string } | null;
+  /** This is the full demo workbook. */
+  demo: boolean;
 }
 
 export interface UpstreamStatus {
@@ -320,6 +322,12 @@ export interface EngineApi {
   closeWorkbook(): void;
   deleteWorkbook(id: string): void;
   renameWorkbook(name: string): WorkbookState;
+  /**
+   * Creates the full demo: a workbook with two weeks of history by three people (merged and
+   * waiting scenarios, a conflict, proposals, failing rules, a deleted scenario) and a clone of it.
+   * `bytes` is the sample model. Opens the demo.
+   */
+  createShowcase(input: { fileName: string; bytes: Uint8Array }): WorkbookState;
   /** Sets the admins besides the owner (admins only). */
   setAdmins(names: string[]): WorkbookState;
   /** Copies a workbook's main scenario into a new workbook of your own; opens it. */
@@ -464,6 +472,7 @@ export const ENGINE_METHODS = [
   'deleteWorkbook',
   'renameWorkbook',
   'renameStoredWorkbook',
+  'createShowcase',
   'setAdmins',
   'cloneWorkbook',
   'upstreamStatus',

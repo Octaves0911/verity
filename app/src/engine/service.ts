@@ -102,6 +102,7 @@ import {
 import { adminList, isControlled, READ_ONLY_MESSAGE, roleOf, sameName } from './access';
 import { buildCompare } from './compare';
 import { copyReachable, transfer } from './sharing';
+import { buildShowcase, PRIYA, SAM } from './showcase';
 import { buildPreview } from './preview';
 import type { PullRequestResult, UpstreamStatus } from './api';
 import { previewMerge as previewMergeView, type MergeChoices } from './merge-view';
@@ -261,6 +262,7 @@ export class EngineService implements AsyncEngine {
         user: this.author.name,
       },
       upstream: wb.record.upstream ?? null,
+      demo: wb.record.demo === true,
       sheets: this.layouts(working).map((l) => ({
         id: l.id,
         name: l.name,
@@ -1176,6 +1178,72 @@ export class EngineService implements AsyncEngine {
   }
 
   /* Access, clones and pull requests --------------------------------------- */
+
+  createShowcase(input: { fileName: string; bytes: Uint8Array }) {
+    return this.run(async () => {
+      await this.closeCurrent();
+      const imported = importFile(input.fileName, input.bytes);
+      const owner = this.author.name;
+      const built = buildShowcase(imported.workbook, owner, this.now());
+      // The story is told with past dates; from here on the real clock applies.
+      built.original.repo.now = this.now;
+      built.clone.repo.now = this.now;
+      const time = this.now();
+      const name = 'Startup runway (full demo)';
+      const cloneName = `${name} (my clone)`;
+      const originalId = newId();
+      const cloneId = newId();
+      const created: string[] = [];
+      try {
+        // The clone first, so the demo itself is the newest card.
+        await PersistentWorkbook.create(
+          this.db,
+          {
+            id: cloneId,
+            name: cloneName,
+            createdAt: time,
+            updatedAt: time,
+            owner,
+            upstream: { workbookId: originalId, name, branch: 'main' },
+          },
+          built.clone.repo,
+          this.hooks(),
+        );
+        created.push(cloneId);
+        const original = await PersistentWorkbook.create(
+          this.db,
+          {
+            id: originalId,
+            name,
+            createdAt: time,
+            updatedAt: time,
+            owner,
+            admins: [PRIYA, SAM],
+            demo: true,
+            rules: built.original.rules,
+          },
+          built.original.repo,
+          this.hooks(),
+        );
+        created.push(originalId);
+        await this.db.proposals.bulkAdd(
+          built.original.proposals.map(({ fromClone, ...proposal }) => ({
+            ...proposal,
+            id: newId(),
+            workbookId: originalId,
+            ...(fromClone
+              ? { origin: { workbookId: cloneId, workbookName: cloneName, branch: fromClone } }
+              : {}),
+          })),
+        );
+        this.current = original;
+      } catch (error) {
+        for (const id of created) await deleteWorkbookRecord(this.db, id).catch(() => undefined);
+        throw error;
+      }
+      return this.state();
+    });
+  }
 
   /** Sets the admins besides the owner. Only an admin can; the owner always stays one. */
   setAdmins(names: string[]) {

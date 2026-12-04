@@ -195,7 +195,7 @@ export function ScenarioMenu({
                           onMerge(b.name);
                         }}
                       >
-                        Merge in
+                        Merge
                       </button>
                     )}
                     <button
