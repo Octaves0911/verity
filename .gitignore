@@ -13,3 +13,7 @@ app/public/samples/
 !.env.example
 .DS_Store
 # NOTE: .kiro/ must stay tracked (hackathon requirement). Never add it here.
+
+# Media for the demo video: kept locally, never committed.
+*.mp3
+*.mp4

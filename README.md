@@ -22,7 +22,7 @@ seam so the AI can describe changes but never make them.
 
 | Area                             | What you can do                                                                                                                                                                                                                                                                             |
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Spreadsheet                      | Edit cells and formulas (HyperFormula), number formats, copy/paste, fill, undo/redo, insert/delete/move rows and columns, freeze panes, several sheets (right-click a sheet tab to rename or delete it), full keyboard use.                                                                                                                  |
+| Spreadsheet                      | Edit cells and formulas, number formats, copy/paste, fill, undo/redo, insert/delete/move rows and columns, freeze panes, several sheets (right-click a sheet tab to rename or delete it), full keyboard use.                                                                                                                  |
 | Import / export                  | `.xlsx`, `.xlsm`, `.csv`, `.tsv`. Files are parsed, never run: macros are removed, and anything that cannot be imported exactly is listed in an import report.                                                                                                                              |
 | Scenario (branch)                | Create, switch, rename and delete scenarios. Unsaved changes are never lost on a switch. Deleted scenarios and discarded changes can be brought back.                                                                                                                                       |
 | Save version (commit)            | Freeze changes with a message (drafted by AI if you want). Versions are immutable and content-addressed (SHA-256).                                                                                                                                                                          |
@@ -133,7 +133,7 @@ Run from the repository root.
   formula/                  formulas stored as token trees of (column ID, row ID), A1 only for display
   repo/                     commits, branches, refs, integrity checks
   diff/                     structural and cell diff by stable IDs
-  calc/                     HyperFormula behind evaluate.ts; dependency graph; semantic diff
+  calc/                     calculation behind evaluate.ts; dependency graph; semantic diff
   merge/                    three-way merge, conflicts, revert
   risk/                     risk detector
   io/                       xlsx/csv import and export (vendored SheetJS)
@@ -179,22 +179,6 @@ Key decisions:
 3. Optionally add `ANTHROPIC_API_KEY` under Environment Variables. Without it the app is fully
    usable with automatic summaries.
 
-## Demo
-
-The two-minute video script, with actions, words and timings, is in
-[`docs/DEMO-SCRIPT.md`](docs/DEMO-SCRIPT.md); `app/e2e/demo-script.spec.ts` rehearses every click.
-
-### Three-minute outline
-
-| Time      | Beat            | On screen                                                                                                                                                                                                                            |
-| --------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 0:00-0:20 | Problem         | A `Model_v7_FINAL_final.xlsx` email chain; nobody knows which change moved the board number.                                                                                                                                         |
-| 0:20-1:00 | Scenario        | Try the sample model. Create the scenario "More hiring", set Engineers (Inputs!B6) from 4 to 7. Compare (diff): runway falls from 14 to 10 months, cash turns negative, with an AI summary. Save version with an AI-drafted message. |
-| 1:00-1:40 | Merge           | A second scenario sets Engineers to 2 and main sets it to 9. Merge: the conflict shows original, yours and theirs; choose one, tick the warnings, merge.                                                                             |
-| 1:40-2:20 | Investigation   | Runway should be at least 12 months. Find what broke it (bisect) lands on "Engineers to 6"; Who changed it? shows the cell history of Inputs!B6; Undo this version fixes it.                                                         |
-| 2:20-2:50 | Kiro and agents | Steering files, the on-save hook, the P15 counterexample that found a real grounding bug (see `docs/KIRO.md`), and an agent using the MCP server to try "base costs +8%".                                                            |
-| 2:50-3:00 | Close           | "Version control for the spreadsheets that run the world's money."                                                                                                                                                                   |
-
 ## Limitations
 
 - **Roles are a working model, not a lock.** Verity keeps everything in the browser and has no
@@ -212,7 +196,5 @@ The two-minute video script, with actions, words and timings, is in
 
 ## Licenses
 
-Verity's own code is under the [MIT License](LICENSE). The app depends on
-[HyperFormula](https://hyperformula.handsontable.com/) 3.2.0, which is licensed under
-**GPL-3.0**; a built and deployed app that bundles it must meet GPL-3.0 terms. SheetJS
-Community Edition 0.20.3 (vendored in `/vendor`) is Apache-2.0.
+Verity's own code is under the [MIT License](LICENSE). SheetJS Community Edition 0.20.3
+(vendored in `/vendor`) is Apache-2.0.
