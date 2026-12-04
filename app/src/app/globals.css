@@ -1,68 +1,38 @@
 @import 'tailwindcss';
 
 /*
- * Design tokens. A calm ledger look: warm paper, ink, and one accent for "changed".
- * Text colours meet WCAG AA (4.5:1) against the surfaces they sit on, in both themes.
+ * Design tokens. A clean light theme: white surfaces on a cool grey page, dark ink, and one
+ * accent for "changed". Always light, whatever the system setting. Text colours meet WCAG AA
+ * (4.5:1) against the surfaces they sit on.
  */
 :root {
-  --paper: #faf6ee;
-  --surface: #fffdf8;
-  --ink: #1f1b16;
-  --muted: #5e564a;
-  --line: #e4dccd;
-  --line-strong: #c9bea9;
-  --header: #f1eadc;
-  --header-ink: #4a4238;
-  --accent: #9a4a07;
-  --accent-soft: #f6e4cf;
-  --selection: rgba(46, 94, 170, 0.12);
-  --selection-line: #2e5eaa;
-  --focus: #2e5eaa;
-  --danger: #a32020;
-  --danger-soft: #fbe3e1;
-  --ok: #2f6b3a;
+  --paper: #f6f7f9;
+  --surface: #ffffff;
+  --ink: #111827;
+  --muted: #4b5563;
+  --line: #e3e6eb;
+  --line-strong: #c7cdd6;
+  --header: #f0f2f5;
+  --header-ink: #374151;
+  --accent: #b45309;
+  --accent-soft: #fef3e2;
+  --selection: rgba(37, 99, 235, 0.1);
+  --selection-line: #2563eb;
+  --focus: #2563eb;
+  --danger: #b91c1c;
+  --danger-soft: #fdecec;
+  --ok: #15803d;
   /* Change kinds. Each also has its own symbol and border pattern, never colour alone. */
-  --diff-changed: #8a4b00;
-  --diff-changed-soft: #fbead2;
-  --diff-added: #236232;
-  --diff-added-soft: #dcf0df;
-  --diff-removed: #a32020;
-  --diff-removed-soft: #f9e0de;
-  --diff-impacted: #2b4f9e;
-  --diff-impacted-soft: #e1e9f8;
+  --diff-changed: #9a4a00;
+  --diff-changed-soft: #fdf1de;
+  --diff-added: #166534;
+  --diff-added-soft: #e4f5e9;
+  --diff-removed: #b91c1c;
+  --diff-removed-soft: #fdeaea;
+  --diff-impacted: #1d4ed8;
+  --diff-impacted-soft: #e7eefe;
   color-scheme: light;
 }
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --paper: #17140f;
-    --surface: #1e1a14;
-    --ink: #f1ebdd;
-    --muted: #b3a995;
-    --line: #322c23;
-    --line-strong: #4a4236;
-    --header: #26211a;
-    --header-ink: #d6ccb8;
-    --accent: #f0a04b;
-    --accent-soft: #3a2a17;
-    --selection: rgba(122, 162, 230, 0.18);
-    --selection-line: #7aa2e6;
-    --focus: #7aa2e6;
-    --danger: #f08a80;
-    --danger-soft: #3b1d1a;
-    --ok: #8fd19a;
-    --diff-changed: #f3b25c;
-    --diff-changed-soft: #3d2b12;
-    --diff-added: #86d394;
-    --diff-added-soft: #173322;
-    --diff-removed: #f29a90;
-    --diff-removed-soft: #3d1c19;
-    --diff-impacted: #9ab8f0;
-    --diff-impacted-soft: #1b2a45;
-    color-scheme: dark;
-  }
-}
-
 body {
   background: var(--paper);
   color: var(--ink);
