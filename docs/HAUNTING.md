@@ -1,5 +1,8 @@
 # The haunting: scary effects plan
 
+The full reference of every effect and transition, with triggers and timings, is in
+[TRANSITIONS.md](TRANSITIONS.md).
+
 Verity's Halloween Night theme treats the spreadsheet as a crypt of versions. Every
 version-control moment gets its own short scare, so the theme carries meaning instead of being
 decoration only.
