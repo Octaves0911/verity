@@ -38,6 +38,8 @@ export type { CheckOp } from './check-ops';
 export type { NewRuleInput, RuleFailureView, RuleOriginView, RuleView } from './rules-view';
 import type { NewRuleInput, RuleOriginView, RuleView } from './rules-view';
 import type { BisectInput, BisectView, CellHistoryView } from './investigate';
+import type { WorkbookPreview } from './persist';
+export type { WorkbookPreview } from './persist';
 import type { OutputPick, ScenarioComparison } from './scenario-compare';
 import type { RevertPreview } from './revert-view';
 
@@ -69,6 +71,8 @@ export interface WorkbookSummary {
   name: string;
   createdAt: number;
   updatedAt: number;
+  /** A small picture of the first sheet and a few counts, when it could be worked out. */
+  preview?: WorkbookPreview;
 }
 
 export interface SheetSummary {
@@ -275,6 +279,8 @@ export interface EngineApi {
   closeWorkbook(): void;
   deleteWorkbook(id: string): void;
   renameWorkbook(name: string): WorkbookState;
+  /** Renames a stored workbook without opening it. */
+  renameStoredWorkbook(id: string, name: string): void;
 
   getState(): WorkbookState;
   getSheet(sheetId: string, window?: CellWindow): SheetView;
@@ -402,6 +408,7 @@ export const ENGINE_METHODS = [
   'closeWorkbook',
   'deleteWorkbook',
   'renameWorkbook',
+  'renameStoredWorkbook',
   'getState',
   'getSheet',
   'setCells',

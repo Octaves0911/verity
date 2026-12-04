@@ -163,7 +163,8 @@ test('workbooks are listed on the home page and can be deleted after confirming'
   await openBlank(page);
   await page.getByRole('link', { name: 'Back to workbooks' }).click();
   await expect(page.getByTestId('workbook-list')).toContainText('Untitled workbook');
-  await page.getByRole('button', { name: 'Delete Untitled workbook' }).click();
+  await page.getByRole('button', { name: 'More actions for Untitled workbook' }).click();
+  await page.getByRole('menuitem', { name: 'Delete' }).click();
   await expect(page.getByRole('dialog')).toContainText('cannot be undone');
   await page.getByRole('button', { name: 'Delete workbook' }).click();
   await expect(page.getByText('No workbooks yet')).toBeVisible();

@@ -24,6 +24,22 @@ export interface WorkbookRecord {
   updatedAt: number;
   /** Guard rules. Settings of the workbook, not part of its versions. */
   rules?: GuardRule[];
+  /** A small picture of the workbook for the home screen, worked out after it last changed. */
+  preview?: WorkbookPreview;
+}
+
+/** What a workbook card shows: the top-left corner of the first sheet, and a few counts. */
+export interface WorkbookPreview {
+  /** `updatedAt` of the record when this was made; older than that means out of date. */
+  at: number;
+  sheetName: string;
+  sheetCount: number;
+  /** Shown values, row by row (the first rows and columns only). */
+  rows: string[][];
+  scenarios: number;
+  versions: number;
+  /** The scenario open last, or null when an old version was open. */
+  scenario: string | null;
 }
 
 export interface ObjectRecord {
@@ -292,6 +308,37 @@ export class PersistentWorkbook {
     await this.db.workbooks.update(this.record.id, { name });
     this.record.name = name;
   }
+}
+
+/**
+ * A workbook's repository as stored, for reading only: no clean-up is done and nothing is
+ * written, so a tab that has it open is never disturbed.
+ */
+export async function readStoredRepo(db: VerityDatabase, id: string): Promise<Repo | null> {
+  const [refs, objects] = await db.transaction('r', db.refs, db.objects, () =>
+    Promise.all([db.refs.get(id), db.objects.where('workbookId').equals(id).toArray()]),
+  );
+  if (!refs) return null;
+  const store = new MemoryObjectStore(objects.map((o) => [o.hash, o.data] as const));
+  return createRepo({ store, refs: structuredClone(refs.refs) });
+}
+
+/** Stores a preview without touching `updatedAt` (so the workbook does not look changed). */
+export async function savePreview(
+  db: VerityDatabase,
+  id: string,
+  preview: WorkbookPreview,
+): Promise<void> {
+  await db.workbooks.update(id, { preview });
+}
+
+export async function renameWorkbookRecord(
+  db: VerityDatabase,
+  id: string,
+  name: string,
+): Promise<void> {
+  const updated = await db.workbooks.update(id, { name });
+  if (updated === 0) throw new PersistError('WORKBOOK_NOT_FOUND', 'This workbook no longer exists');
 }
 
 export async function listWorkbookRecords(db: VerityDatabase): Promise<WorkbookRecord[]> {

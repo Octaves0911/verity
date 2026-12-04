@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react';
 import type { CreateWorkbookInput, WorkbookSummary } from '@/engine/api';
@@ -8,13 +7,10 @@ import { engine } from '@/engine/client';
 import { authorName, setAuthorName } from '@/lib/settings';
 import { HomeScene, SkinToggle, useSkin } from './Halloween';
 import { Dialog } from './Dialog';
+import { SheetIcon, WorkbookCard } from './WorkbookCard';
 
 const ACCEPT = '.xlsx,.xlsm,.csv,.tsv';
 const MAX_BYTES = 50 * 1024 * 1024;
-
-function when(time: number): string {
-  return new Date(time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
-}
 
 export function Home() {
   const router = useRouter();
@@ -26,6 +22,10 @@ export function Home() {
   const [dragging, setDragging] = useState(false);
   const [toDelete, setToDelete] = useState<WorkbookSummary | null>(null);
   const [name, setName] = useState('');
+  const [toRename, setToRename] = useState<WorkbookSummary | null>(null);
+  const [renameText, setRenameText] = useState('');
+  const [search, setSearch] = useState('');
+  const [sort, setSort] = useState<'changed' | 'name'>('changed');
 
   const refresh = useCallback(async () => {
     try {
@@ -92,76 +92,116 @@ export function Home() {
     if (file) void importFile(file);
   };
 
+  const query = search.trim().toLowerCase();
+  const shown = (workbooks ?? [])
+    .filter((wb) => wb.name.toLowerCase().includes(query))
+    .sort((a, b) => (sort === 'name' ? a.name.localeCompare(b.name) : b.updatedAt - a.updatedAt));
+
   return (
     <>
       <HomeScene />
-      <main className="relative z-10 mx-auto max-w-4xl space-y-10 px-6 py-10">
-        <header className="space-y-2">
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className="spook-title text-3xl font-semibold">Verity</h1>
-            <div className="ml-auto">
-              <SkinToggle />
-            </div>
+      <div
+        className="relative z-10 min-h-screen"
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={(e) => {
+          if (e.currentTarget === e.target) setDragging(false);
+        }}
+        onDrop={onDrop}
+      >
+        <nav aria-label="Verity" className="mx-auto flex max-w-6xl items-center gap-2 px-6 pt-5">
+          <SheetIcon size={26} />
+          <span className="text-lg font-semibold">Verity</span>
+          <div className="ml-auto">
+            <SkinToggle />
           </div>
-          <p className="text-lg" style={{ color: 'var(--muted)' }}>
-            Version control for spreadsheets. Know what changed. Prove it.
-          </p>
-          {skin === 'halloween' && (
-            <p className="text-sm font-medium" style={{ color: 'var(--accent)' }}>
-              Something is haunting your numbers. Find out which version did it.
-            </p>
-          )}
-        </header>
+        </nav>
 
-        <section aria-labelledby="start-heading" className="space-y-4">
-          <h2 id="start-heading" className="text-xl font-semibold">
-            Start
-          </h2>
-          <div
-            onDragOver={(e) => {
-              e.preventDefault();
-              setDragging(true);
-            }}
-            onDragLeave={() => setDragging(false)}
-            onDrop={onDrop}
-            className="flex flex-col items-center gap-3 rounded-lg border-2 border-dashed p-8 text-center"
-            style={{
-              borderColor: dragging ? 'var(--focus)' : 'var(--line-strong)',
-              background: dragging ? 'var(--selection)' : 'var(--surface)',
-            }}
-            data-testid="drop-zone"
-          >
-            <p>Drop an Excel or CSV file here to start tracking it.</p>
-            <p className="text-sm" style={{ color: 'var(--muted)' }}>
-              .xlsx, .xlsm, .csv or .tsv, up to 50 MB. Files stay in this browser; nothing is
-              uploaded.
+        <main className="mx-auto max-w-6xl space-y-12 px-6 pb-16 pt-10">
+          <header className="hero space-y-4 text-center">
+            <h1 className="wordmark">Verity</h1>
+            <p className="mx-auto max-w-2xl text-xl" style={{ color: 'var(--ink)' }}>
+              Version control for spreadsheets.{' '}
+              <span className="hero-strong">Know what changed. Prove it.</span>
             </p>
-            <div className="flex flex-wrap justify-center gap-2">
+            {skin === 'halloween' && (
+              <p className="text-sm font-medium" style={{ color: 'var(--accent)' }}>
+                Something is haunting your numbers. Find out which version did it.
+              </p>
+            )}
+            <ul
+              className="flex flex-wrap justify-center gap-2 pt-1 text-sm"
+              aria-label="What it does"
+            >
+              {[
+                'Scenarios (branches)',
+                'Save versions (commits)',
+                'Compare (diff)',
+                'Merge with a conflict editor',
+                'Find what broke it (bisect)',
+              ].map((f) => (
+                <li key={f} className="hero-chip">
+                  {f}
+                </li>
+              ))}
+            </ul>
+          </header>
+
+          <section aria-labelledby="start-heading" className="start-band space-y-4">
+            <div className="flex flex-wrap items-baseline gap-3">
+              <h2 id="start-heading" className="text-lg font-semibold">
+                Start a new workbook
+              </h2>
+              <p className="text-sm" style={{ color: 'var(--muted)' }}>
+                Files stay in this browser; nothing is uploaded.
+              </p>
+            </div>
+            <div
+              className="grid gap-4 sm:grid-cols-3"
+              data-testid="drop-zone"
+              data-dragging={dragging || undefined}
+            >
               <button
                 type="button"
-                className="btn btn-primary"
-                disabled={busy !== null}
-                onClick={() => fileInput.current?.click()}
-              >
-                Import a file
-              </button>
-              <button
-                type="button"
-                className="btn"
-                disabled={busy !== null}
-                onClick={() => void trySample()}
-              >
-                Try the sample model
-              </button>
-              <button
-                type="button"
-                className="btn"
+                className="tile"
                 disabled={busy !== null}
                 onClick={() => void create({ name: 'Untitled workbook' }, 'Creating a workbook…')}
               >
-                Blank workbook
+                <span className="tile-art" aria-hidden="true">
+                  <span className="tile-plus">+</span>
+                </span>
+                <span className="tile-label">Blank workbook</span>
+              </button>
+              <button
+                type="button"
+                className="tile"
+                disabled={busy !== null}
+                onClick={() => void trySample()}
+              >
+                <span className="tile-art tile-art-sample" aria-hidden="true">
+                  <SampleArt />
+                </span>
+                <span className="tile-label">Try the sample model</span>
+              </button>
+              <button
+                type="button"
+                className="tile"
+                disabled={busy !== null}
+                onClick={() => fileInput.current?.click()}
+              >
+                <span className="tile-art" aria-hidden="true">
+                  <UploadArt />
+                </span>
+                <span className="tile-label">Import a file</span>
               </button>
             </div>
+            <p className="text-center text-sm" style={{ color: 'var(--muted)' }}>
+              {dragging
+                ? 'Drop the file to start tracking it.'
+                : 'Or drop an Excel or CSV file (.xlsx, .xlsm, .csv, .tsv, up to 50 MB) anywhere on this page.'}
+            </p>
             <input
               ref={fileInput}
               type="file"
@@ -175,82 +215,100 @@ export function Home() {
                 if (file) void importFile(file);
               }}
             />
-          </div>
-          <div role="status" aria-live="polite" className="text-sm">
-            {busy}
-          </div>
-          {error && (
-            <p
-              role="alert"
-              className="rounded border p-3 text-sm"
-              style={{ borderColor: 'var(--danger)', background: 'var(--danger-soft)' }}
-            >
-              {error}
-            </p>
-          )}
-          <form
-            className="flex flex-wrap items-center gap-2 text-sm"
-            onSubmit={(e) => {
-              e.preventDefault();
-              setAuthorName(name);
-            }}
-          >
-            <label htmlFor="author-name">Your name on saved versions</label>
-            <input
-              id="author-name"
-              className="field"
-              placeholder="You"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              onBlur={() => setAuthorName(name)}
-            />
-          </form>
-        </section>
+            <div role="status" aria-live="polite" className="text-center text-sm">
+              {busy}
+            </div>
+            {error && (
+              <p
+                role="alert"
+                className="rounded border p-3 text-sm"
+                style={{ borderColor: 'var(--danger)', background: 'var(--danger-soft)' }}
+              >
+                {error}
+              </p>
+            )}
+          </section>
 
-        <section aria-labelledby="recent-heading" className="space-y-3">
-          <h2 id="recent-heading" className="text-xl font-semibold">
-            Your workbooks
-          </h2>
-          {workbooks === null ? (
-            <p aria-busy="true">Loading…</p>
-          ) : workbooks.length === 0 ? (
-            <p style={{ color: 'var(--muted)' }}>
-              No workbooks yet. Import a file or try the sample model to begin.
-            </p>
-          ) : (
-            <ul
-              className="divide-y rounded-lg border"
-              style={{ borderColor: 'var(--line)', background: 'var(--surface)' }}
-              data-testid="workbook-list"
+          <section aria-labelledby="recent-heading" className="space-y-4">
+            <div className="flex flex-wrap items-center gap-3">
+              <h2 id="recent-heading" className="text-lg font-semibold">
+                Your workbooks
+              </h2>
+              {workbooks !== null && workbooks.length > 0 && (
+                <div className="ml-auto flex flex-wrap items-center gap-2 text-sm">
+                  <label className="sr-only" htmlFor="workbook-search">
+                    Search workbooks
+                  </label>
+                  <input
+                    id="workbook-search"
+                    type="search"
+                    className="field w-56"
+                    placeholder="Search workbooks"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                  />
+                  <label className="sr-only" htmlFor="workbook-sort">
+                    Sort by
+                  </label>
+                  <select
+                    id="workbook-sort"
+                    className="field"
+                    value={sort}
+                    onChange={(e) => setSort(e.target.value as 'changed' | 'name')}
+                  >
+                    <option value="changed">Last changed</option>
+                    <option value="name">Name</option>
+                  </select>
+                </div>
+              )}
+            </div>
+            {workbooks === null ? (
+              <ul className="wb-grid" aria-busy="true" aria-label="Loading workbooks">
+                {[0, 1, 2].map((i) => (
+                  <li key={i} className="wb-card wb-card-loading" />
+                ))}
+              </ul>
+            ) : workbooks.length === 0 ? (
+              <div className="wb-empty">
+                <SheetIcon size={40} />
+                <p>No workbooks yet. Import a file or try the sample model to begin.</p>
+              </div>
+            ) : shown.length === 0 ? (
+              <p style={{ color: 'var(--muted)' }}>No workbooks match “{search.trim()}”.</p>
+            ) : (
+              <ul className="wb-grid" data-testid="workbook-list" aria-label="Workbooks">
+                {shown.map((wb) => (
+                  <WorkbookCard
+                    key={wb.id}
+                    workbook={wb}
+                    onRename={(w) => {
+                      setRenameText(w.name);
+                      setToRename(w);
+                    }}
+                    onDelete={setToDelete}
+                  />
+                ))}
+              </ul>
+            )}
+            <form
+              className="flex flex-wrap items-center gap-2 pt-2 text-sm"
+              onSubmit={(e) => {
+                e.preventDefault();
+                setAuthorName(name);
+              }}
             >
-              {workbooks.map((wb) => (
-                <li
-                  key={wb.id}
-                  className="flex items-center gap-3 px-4 py-3"
-                  style={{ borderColor: 'var(--line)' }}
-                >
-                  <Link
-                    href={`/w/${wb.id}`}
-                    className="font-medium underline-offset-2 hover:underline"
-                  >
-                    {wb.name}
-                  </Link>
-                  <span className="text-sm" style={{ color: 'var(--muted)' }}>
-                    Last changed {when(wb.updatedAt)}
-                  </span>
-                  <button
-                    type="button"
-                    className="btn ml-auto"
-                    aria-label={`Delete ${wb.name}`}
-                    onClick={() => setToDelete(wb)}
-                  >
-                    Delete
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+              <label htmlFor="author-name">Your name on saved versions</label>
+              <input
+                id="author-name"
+                className="field"
+                placeholder="You"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                onBlur={() => setAuthorName(name)}
+              />
+            </form>
+          </section>
+        </main>
 
         <Dialog
           open={toDelete !== null}
@@ -271,7 +329,76 @@ export function Home() {
           &ldquo;{toDelete?.name}&rdquo; and its whole history will be removed from this browser.
           This cannot be undone. Export it first if you want a copy.
         </Dialog>
-      </main>
+        <Dialog
+          open={toRename !== null}
+          title="Rename workbook"
+          confirmLabel="Rename"
+          onCancel={() => setToRename(null)}
+          onConfirm={() => {
+            const target = toRename;
+            if (!target || renameText.trim() === '') return;
+            setToRename(null);
+            void engine
+              .renameStoredWorkbook(target.id, renameText)
+              .then(refresh)
+              .catch((e: Error) => setError(e.message));
+          }}
+        >
+          <label className="flex flex-col gap-1">
+            New name
+            <input
+              className="field"
+              value={renameText}
+              maxLength={120}
+              autoFocus
+              onChange={(e) => setRenameText(e.target.value)}
+            />
+          </label>
+        </Dialog>
+      </div>
     </>
+  );
+}
+
+/** A tiny chart-and-grid drawing for the sample tile. */
+function SampleArt() {
+  return (
+    <svg viewBox="0 0 120 80" width="120" height="80" focusable="false">
+      <rect
+        x="1"
+        y="1"
+        width="118"
+        height="78"
+        rx="4"
+        fill="var(--surface)"
+        stroke="var(--line-strong)"
+      />
+      {[16, 30, 44, 58].map((y) => (
+        <line key={y} x1="1" x2="119" y1={y} y2={y} stroke="var(--line)" />
+      ))}
+      <line x1="40" x2="40" y1="1" y2="79" stroke="var(--line)" />
+      <rect x="50" y="48" width="9" height="24" rx="1" fill="var(--brand)" opacity="0.55" />
+      <rect x="64" y="40" width="9" height="32" rx="1" fill="var(--brand)" opacity="0.7" />
+      <rect x="78" y="30" width="9" height="42" rx="1" fill="var(--brand)" opacity="0.85" />
+      <rect x="92" y="20" width="9" height="52" rx="1" fill="var(--accent)" />
+      <rect x="8" y="22" width="24" height="3" rx="1" fill="var(--muted)" opacity="0.5" />
+      <rect x="8" y="36" width="20" height="3" rx="1" fill="var(--muted)" opacity="0.5" />
+      <rect x="8" y="50" width="26" height="3" rx="1" fill="var(--muted)" opacity="0.5" />
+    </svg>
+  );
+}
+
+function UploadArt() {
+  return (
+    <svg viewBox="0 0 48 48" width="56" height="56" focusable="false">
+      <path
+        d="M24 32V10M15 19l9-9 9 9M10 32v6h28v-6"
+        fill="none"
+        stroke="var(--brand)"
+        strokeWidth="3.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
   );
 }

@@ -87,6 +87,9 @@ import type {
 import {
   deleteWorkbookRecord,
   listWorkbookRecords,
+  readStoredRepo,
+  renameWorkbookRecord,
+  savePreview,
   PersistentWorkbook,
   type ProposalComment,
   type ProposalRecord,
@@ -94,6 +97,7 @@ import {
   type VerityDatabase,
 } from './persist';
 import { buildCompare } from './compare';
+import { buildPreview } from './preview';
 import { previewMerge as previewMergeView, type MergeChoices } from './merge-view';
 import { previewRevert as previewRevertView } from './revert-view';
 import { cellHistoryView, runBisect, type BisectInput } from './investigate';
@@ -326,14 +330,48 @@ export class EngineService implements AsyncEngine {
   }
 
   listWorkbooks() {
-    return this.run(async (): Promise<WorkbookSummary[]> =>
-      (await listWorkbookRecords(this.db)).map(({ id, name, createdAt, updatedAt }) => ({
-        id,
-        name,
-        createdAt,
-        updatedAt,
-      })),
-    );
+    return this.run(async (): Promise<WorkbookSummary[]> => {
+      const out: WorkbookSummary[] = [];
+      for (const record of await listWorkbookRecords(this.db)) {
+        let preview = record.preview;
+        if (!preview || preview.at < record.updatedAt) {
+          // Out of date: work it out again (read-only) and keep it for next time.
+          try {
+            const repo =
+              this.current?.record.id === record.id
+                ? this.current.repo
+                : await readStoredRepo(this.db, record.id);
+            const fresh = repo ? buildPreview(repo, record.updatedAt) : null;
+            if (fresh) {
+              preview = fresh;
+              await savePreview(this.db, record.id, fresh);
+            }
+          } catch {
+            // A card without a picture is better than no list.
+          }
+        }
+        out.push({
+          id: record.id,
+          name: record.name,
+          createdAt: record.createdAt,
+          updatedAt: record.updatedAt,
+          ...(preview ? { preview } : {}),
+        });
+      }
+      return out;
+    });
+  }
+
+  /** Renames any stored workbook (the home screen's card menu). */
+  renameStoredWorkbook(id: string, name: string) {
+    return this.run(async () => {
+      const clean = name.trim();
+      if (clean === '') throw new ServiceError('INVALID_INPUT', 'A workbook needs a name');
+      if (clean.length > 120)
+        throw new ServiceError('INVALID_INPUT', 'Keep the name under 120 characters');
+      await renameWorkbookRecord(this.db, id, clean);
+      if (this.current?.record.id === id) this.current.record.name = clean;
+    });
   }
 
   createWorkbook(input: CreateWorkbookInput) {
