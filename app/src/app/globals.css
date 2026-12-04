@@ -557,13 +557,6 @@ body {
 .hero-strong {
   font-weight: 600;
 }
-.hero-chip {
-  border: 1px solid var(--line-strong);
-  background: var(--surface);
-  border-radius: 999px;
-  padding: 0.2rem 0.75rem;
-  color: var(--header-ink);
-}
 .start-band {
   border: 1px solid var(--line);
   background: color-mix(in srgb, var(--surface) 82%, transparent);

@@ -119,8 +119,8 @@ export function Home() {
           </div>
         </nav>
 
-        <main className="mx-auto max-w-6xl space-y-12 px-6 pb-16 pt-10">
-          <header className="hero space-y-4 text-center">
+        <main className="mx-auto max-w-6xl space-y-10 px-6 pb-16 pt-2">
+          <header className="hero space-y-3 text-center">
             <h1 className="wordmark">Verity</h1>
             <p className="mx-auto max-w-2xl text-xl" style={{ color: 'var(--ink)' }}>
               Version control for spreadsheets.{' '}
@@ -131,22 +131,6 @@ export function Home() {
                 Something is haunting your numbers. Find out which version did it.
               </p>
             )}
-            <ul
-              className="flex flex-wrap justify-center gap-2 pt-1 text-sm"
-              aria-label="What it does"
-            >
-              {[
-                'Scenarios (branches)',
-                'Save versions (commits)',
-                'Compare (diff)',
-                'Merge with a conflict editor',
-                'Find what broke it (bisect)',
-              ].map((f) => (
-                <li key={f} className="hero-chip">
-                  {f}
-                </li>
-              ))}
-            </ul>
           </header>
 
           <section aria-labelledby="start-heading" className="start-band space-y-4">
