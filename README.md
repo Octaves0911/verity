@@ -8,6 +8,8 @@ moved because of them, merge scenarios with a conflict editor, undo any version,
 changes through change proposals (pull requests). AI explains changes in plain English but never
 alters data.
 
+**Live app:** https://verity-xi-wheat.vercel.app/
+
 **Code:** https://github.com/Octaves0911/verity
 
 **Demo video:** https://youtu.be/9HFlkC75Bsg
