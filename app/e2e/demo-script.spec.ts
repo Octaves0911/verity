@@ -40,6 +40,7 @@ test('the two-minute demo runs end to end', async ({ page }) => {
   await choose(page, 'Version', 'Compare (diff)');
   await expect(page.getByTestId('compare-summary')).toContainText('1 cell edited');
   await expect(page.getByTestId('narration-text')).toContainText('Engineers (Inputs!B6)');
+  await expect(page.getByTestId('narration-text')).toContainText('moves from 11 to 9');
   await page.keyboard.press('ControlOrMeta+s');
   const save = page.getByRole('dialog', { name: 'Save version (commit)' });
   await save.getByLabel('Message').fill('Hire two more engineers');

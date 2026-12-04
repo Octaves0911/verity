@@ -388,6 +388,7 @@ export class EngineService implements AsyncEngine {
           createdAt: record.createdAt,
           updatedAt: record.updatedAt,
           role: roleOf(record, this.author.name),
+          ...(record.demo || record.demoClone ? { demo: true } : {}),
           ...(record.owner ? { owner: record.owner } : {}),
           ...(record.upstream ? { upstreamName: record.upstream.name } : {}),
           ...(preview ? { preview } : {}),
@@ -1179,9 +1180,18 @@ export class EngineService implements AsyncEngine {
 
   /* Access, clones and pull requests --------------------------------------- */
 
-  createShowcase(input: { fileName: string; bytes: Uint8Array }) {
+  createShowcase(
+    input: { fileName: string; bytes: Uint8Array },
+    options: { replace?: boolean } = {},
+  ) {
     return this.run(async () => {
       await this.closeCurrent();
+      if (options.replace) {
+        // Only demo workbooks this person may delete; anyone else's stay.
+        for (const record of await listWorkbookRecords(this.db))
+          if ((record.demo || record.demoClone) && roleOf(record, this.author.name) === 'admin')
+            await deleteWorkbookRecord(this.db, record.id);
+      }
       const imported = importFile(input.fileName, input.bytes);
       const owner = this.author.name;
       const built = buildShowcase(imported.workbook, owner, this.now());
@@ -1204,6 +1214,7 @@ export class EngineService implements AsyncEngine {
             createdAt: time,
             updatedAt: time,
             owner,
+            demoClone: true,
             upstream: { workbookId: originalId, name, branch: 'main' },
           },
           built.clone.repo,

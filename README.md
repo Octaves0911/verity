@@ -156,10 +156,10 @@ Key decisions:
 
 ## Testing
 
-- 266 engine tests, 129 app tests and 5 MCP server tests, including fast-check properties named
+- 266 engine tests, 131 app tests and 5 MCP server tests, including fast-check properties named
   after PRD §14 (P1 to P11, P13 to P15). Shrunk counterexamples from real bugs are kept as
   regression tests.
-- 71 Playwright tests cover the user flows (first run, scenario, merge, investigation, review)
+- 72 Playwright tests cover the user flows (first run, scenario, merge, investigation, review)
   and run axe WCAG 2.1 AA scans on the main screens.
 - Performance (Node, Apple Silicon): 10,000 cells open in about 150 ms and diff + recalculation
   take about 500 ms (budget 1 s); 100,000 cells: about 1 s to open, about 2 s to diff and

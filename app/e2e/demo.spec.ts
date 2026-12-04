@@ -154,3 +154,16 @@ test('someone else can look at the demo but not change it', async ({ page }) => 
   await expect(page.getByTestId('role-badge')).toHaveText(/View only/);
   await expect(page.getByTestId('read-only-banner')).toContainText('belongs to Aman');
 });
+
+test('opening the full demo again offers a clean retake', async ({ page }) => {
+  await openDemo(page);
+  await page.goBack();
+  await expect(page.getByTestId('workbook-card')).toHaveCount(2);
+  await page.getByTestId('demo-tile').click();
+  const ask = page.getByRole('dialog', { name: 'Start the full demo again?' });
+  await expect(ask).toContainText('replaced with fresh copies');
+  await ask.getByRole('button', { name: 'Start again' }).click();
+  await expect(page.getByRole('heading', { name: 'Startup runway (full demo)' })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByTestId('workbook-card')).toHaveCount(2);
+});

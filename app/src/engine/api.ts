@@ -78,6 +78,8 @@ export interface WorkbookSummary {
   owner?: string;
   /** Set on a clone: the name of the workbook it came from. */
   upstreamName?: string;
+  /** Part of the full demo (the demo workbook or its clone). */
+  demo?: boolean;
 }
 
 export interface SheetSummary {
@@ -327,7 +329,11 @@ export interface EngineApi {
    * waiting scenarios, a conflict, proposals, failing rules, a deleted scenario) and a clone of it.
    * `bytes` is the sample model. Opens the demo.
    */
-  createShowcase(input: { fileName: string; bytes: Uint8Array }): WorkbookState;
+  createShowcase(
+    input: { fileName: string; bytes: Uint8Array },
+    /** Delete earlier demo workbooks (the demo and its clone) first, for a clean retake. */
+    options?: { replace?: boolean },
+  ): WorkbookState;
   /** Sets the admins besides the owner (admins only). */
   setAdmins(names: string[]): WorkbookState;
   /** Copies a workbook's main scenario into a new workbook of your own; opens it. */

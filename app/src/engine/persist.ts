@@ -34,6 +34,8 @@ export interface WorkbookRecord {
   upstream?: UpstreamLink;
   /** The full demo workbook: the guided tour explains its history. */
   demo?: boolean;
+  /** The clone made with the full demo. */
+  demoClone?: boolean;
 }
 
 export interface UpstreamLink {

@@ -101,7 +101,11 @@ export function Home() {
   };
 
   /** The full demo: history, scenarios, a pending conflict, proposals, rules and a clone. */
-  const tryDemo = async () => {
+  const [confirmDemo, setConfirmDemo] = useState(false);
+  /** Earlier demo workbooks get replaced (after asking), so a retake starts clean. */
+  const hasDemo = (workbooks ?? []).some((w) => w.demo && w.role === 'admin');
+  const tryDemo = async (replace = false) => {
+    setConfirmDemo(false);
     setError(null);
     setBusy('Building the full demo…');
     try {
@@ -109,7 +113,10 @@ export function Home() {
       if (!response.ok) throw new Error('The sample model could not be loaded.');
       const bytes = new Uint8Array(await response.arrayBuffer());
       await engine.setAuthor({ name: authorName() });
-      const state = await engine.createShowcase({ fileName: 'startup-runway.xlsx', bytes });
+      const state = await engine.createShowcase(
+        { fileName: 'startup-runway.xlsx', bytes },
+        { replace },
+      );
       router.push(`/w/${state.workbookId}`);
     } catch (e) {
       setError((e as Error).message);
@@ -219,7 +226,7 @@ export function Home() {
                 type="button"
                 className="tile"
                 disabled={busy !== null}
-                onClick={() => void tryDemo()}
+                onClick={() => (hasDemo ? setConfirmDemo(true) : void tryDemo())}
                 data-testid="demo-tile"
               >
                 <span className="tile-art tile-art-demo" aria-hidden="true">
@@ -360,6 +367,16 @@ export function Home() {
         >
           &ldquo;{toDelete?.name}&rdquo; and its whole history will be removed from this browser.
           This cannot be undone. Export it first if you want a copy.
+        </Dialog>
+        <Dialog
+          open={confirmDemo}
+          title="Start the full demo again?"
+          confirmLabel="Start again"
+          onCancel={() => setConfirmDemo(false)}
+          onConfirm={() => void tryDemo(true)}
+        >
+          The demo workbook and its clone from last time will be replaced with fresh copies, so
+          everything is back where the demo starts. Your other workbooks are not touched.
         </Dialog>
         <CloneDialog
           open={toClone !== null}

@@ -191,3 +191,85 @@ describe('the full demo workbook', () => {
     expect(state.access).toMatchObject({ controlled: false, role: 'admin' });
   });
 });
+
+describe('the full demo matches the two-minute script (docs/DEMO-SCRIPT.md)', () => {
+  const at = async (engine: AsyncEngine, sheet: string, row: number, col: number) =>
+    (await engine.getSheet(sheet)).cells.find((c) => c.row === row && c.col === col)?.display;
+
+  it('every number the script says out loud', async () => {
+    const { engine } = await demo();
+    const state = await engine.getState();
+    const inputs = state.sheets.find((s) => s.name === 'Inputs')!.id;
+    const plan = state.sheets.find((s) => s.name === 'Plan')!.id;
+    // 0:10 the opening state
+    expect(await at(engine, plan, 15, 5)).toBe('11');
+    expect(await at(engine, plan, 12, 5)).toBe('-61,575');
+    // 0:18 hire two more engineers: runway 11 → 9, cash negative from month 10
+    await engine.setCells(inputs, [{ row: 5, col: 1, input: '7' }]);
+    expect(await at(engine, plan, 15, 5)).toBe('9');
+    expect(await at(engine, plan, 9, 5)).toBe('42,005');
+    expect(await at(engine, plan, 10, 5)).toBe('-86,020');
+    await engine.commit({ message: 'Hire two more engineers' });
+    // 0:34 two broken rules
+    expect((await engine.listRules()).filter((r) => r.status === 'fail')).toHaveLength(2);
+    // 0:44 the conflict on Inputs!B7: original 11,000, main 11,500, hiring-push 12,000
+    const preview = await engine.previewMerge('hiring-push');
+    expect(preview.conflicts).toHaveLength(1);
+    expect(preview.conflicts[0]).toMatchObject({
+      title: 'Both scenarios changed Inputs!B7',
+      base: { text: '11000' },
+      ours: { text: '11500' },
+      theirs: { text: '12000' },
+    });
+    await engine.completeMerge('hiring-push', {
+      choices: { [preview.conflicts[0]!.id]: { choice: 'theirs' } },
+    });
+    expect(await at(engine, inputs, 6, 1)).toBe('12,000');
+    // 1:04 bisect: runway was 13, the new office made it 11
+    const first = (await engine.log()).at(-1)!.hash;
+    const found = await engine.bisect({ good: first, cell: 'Plan!F16', op: '>=', value: '12' });
+    expect(found).toMatchObject({
+      status: 'found',
+      firstBad: { message: 'New office: base costs 63,000', value: '11' },
+      lastGood: { value: '13' },
+    });
+    // blame on Inputs!B5: Aman, then Priya twice
+    const blame = await engine.cellHistory(inputs, 4, 1);
+    expect(blame.items.map((i) => i.author.name)).toEqual(['Aman', 'Priya', 'Priya', 'Aman']);
+    // undo the new office: base costs back to 49,000, runway 9 → 10
+    if (found.status !== 'found') return;
+    await engine.completeRevert(found.firstBad!.commit, {});
+    expect(await at(engine, inputs, 4, 1)).toBe('49,000');
+    expect(await at(engine, plan, 15, 5)).toBe('10');
+    // 1:32 the clone: behind by the original's new versions, pull request #4 open, pulls cleanly
+    const clone = (await engine.listWorkbooks()).find((w) => w.upstreamName)!;
+    await engine.openWorkbook(clone.id);
+    const status = await engine.upstreamStatus();
+    expect(status!.behind).toBeGreaterThan(4);
+    expect(status!.pullRequests[0]).toMatchObject({ number: 4, status: 'open' });
+    await engine.fetchUpstream();
+    expect((await engine.previewMerge('upstream/main')).status).toBe('ready');
+  });
+
+  it('starting the demo again replaces the old demo and clone, and nothing else', async () => {
+    const { engine } = await demo();
+    await engine.createWorkbook({ name: 'My budget' });
+    const again = await engine.createShowcase(
+      { fileName: 'startup-runway.xlsx', bytes: SAMPLE },
+      { replace: true },
+    );
+    const names = (await engine.listWorkbooks()).map((w) => w.name).sort();
+    expect(names).toEqual([
+      'My budget',
+      'Startup runway (full demo)',
+      'Startup runway (full demo) (my clone)',
+    ]);
+    expect(again.branches.map((b) => b.name).sort()).toEqual([
+      'growth-plan',
+      'hiring-push',
+      'lean-q1',
+      'main',
+    ]);
+    expect((await engine.listWorkbooks()).filter((w) => w.demo)).toHaveLength(2);
+  });
+});
