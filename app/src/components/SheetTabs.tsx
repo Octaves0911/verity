@@ -1,7 +1,8 @@
 'use client';
 
-import { useState, type KeyboardEvent } from 'react';
+import { useState, type KeyboardEvent, type MouseEvent } from 'react';
 import type { SheetSummary } from '@/engine/api';
+import { ContextMenu } from './ContextMenu';
 
 export interface SheetTabsProps {
   sheets: SheetSummary[];
@@ -13,6 +14,10 @@ export interface SheetTabsProps {
   onDelete(id: string): void;
 }
 
+/**
+ * The sheets of a workbook as tabs. Rename and delete are in each tab's right-click menu (also
+ * Shift+F10 or the Menu key; F2 renames, and a double-click does too), not buttons of their own.
+ */
 export function SheetTabs({
   sheets,
   activeId,
@@ -23,15 +28,47 @@ export function SheetTabs({
   onDelete,
 }: SheetTabsProps) {
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
+  const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
+
+  const tabElement = (id: string) => document.getElementById(`sheet-tab-${id}`);
+
+  /** Opens the menu of a tab at the pointer, or under the tab when the keyboard asked for it. */
+  const openMenu = (sheet: SheetSummary, at: { x: number; y: number } | null) => {
+    const box = tabElement(sheet.id)?.getBoundingClientRect();
+    const fallback = { x: box?.left ?? 0, y: (box?.bottom ?? 0) + 2 };
+    onSelect(sheet.id);
+    setMenu({ id: sheet.id, ...(at ?? fallback) });
+  };
+
+  const onContextMenu = (event: MouseEvent, sheet: SheetSummary) => {
+    if (readOnly) return;
+    event.preventDefault();
+    // A keyboard-triggered context menu reports no pointer position.
+    const fromKeyboard = event.clientX === 0 && event.clientY === 0;
+    openMenu(sheet, fromKeyboard ? null : { x: event.clientX, y: event.clientY });
+  };
 
   const onTabKey = (event: KeyboardEvent, index: number) => {
+    const sheet = sheets[index]!;
+    if (!readOnly && (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))) {
+      event.preventDefault();
+      openMenu(sheet, null);
+      return;
+    }
+    if (!readOnly && event.key === 'F2') {
+      event.preventDefault();
+      setRenaming({ id: sheet.id, name: sheet.name });
+      return;
+    }
     const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
     if (step === 0) return;
     event.preventDefault();
     const next = sheets[(index + step + sheets.length) % sheets.length]!;
     onSelect(next.id);
-    document.getElementById(`sheet-tab-${next.id}`)?.focus();
+    tabElement(next.id)?.focus();
   };
+
+  const menuSheet = menu ? sheets.find((s) => s.id === menu.id) : undefined;
 
   return (
     <div
@@ -65,6 +102,7 @@ export function SheetTabs({
                   className="field w-32"
                   value={renaming.name}
                   onChange={(e) => setRenaming({ id: sheet.id, name: e.target.value })}
+                  onFocus={(e) => e.currentTarget.select()}
                   onBlur={() => setRenaming(null)}
                   onKeyDown={(e) => e.key === 'Escape' && setRenaming(null)}
                 />
@@ -78,7 +116,9 @@ export function SheetTabs({
               role="tab"
               type="button"
               aria-selected={active}
+              aria-haspopup={readOnly ? undefined : 'menu'}
               tabIndex={active ? 0 : -1}
+              title={readOnly ? undefined : 'Right-click to rename or delete'}
               className="rounded px-3 py-1 text-sm"
               style={{
                 background: active ? 'var(--surface)' : 'transparent',
@@ -87,6 +127,7 @@ export function SheetTabs({
               }}
               onClick={() => onSelect(sheet.id)}
               onDoubleClick={() => !readOnly && setRenaming({ id: sheet.id, name: sheet.name })}
+              onContextMenu={(e) => onContextMenu(e, sheet)}
               onKeyDown={(e) => onTabKey(e, index)}
             >
               {sheet.name}
@@ -95,35 +136,41 @@ export function SheetTabs({
         })}
       </div>
       {!readOnly && (
-        <div className="ml-2 flex items-center gap-1">
-          <button
-            type="button"
-            className="btn"
-            onClick={onAdd}
-            aria-label="Add sheet"
-            title="Add sheet"
-          >
-            +
-          </button>
-          <button
-            type="button"
-            className="btn"
-            onClick={() => {
-              const sheet = sheets.find((s) => s.id === activeId);
-              if (sheet) setRenaming({ id: sheet.id, name: sheet.name });
-            }}
-          >
-            Rename sheet
-          </button>
-          <button
-            type="button"
-            className="btn"
-            disabled={sheets.length <= 1}
-            onClick={() => onDelete(activeId)}
-          >
-            Delete sheet
-          </button>
-        </div>
+        <button
+          type="button"
+          className="btn ml-2"
+          onClick={onAdd}
+          aria-label="Add sheet"
+          title="Add sheet"
+        >
+          +
+        </button>
+      )}
+      {menu && menuSheet && (
+        <ContextMenu
+          x={menu.x}
+          y={menu.y}
+          label={`Actions for sheet ${menuSheet.name}`}
+          items={[
+            {
+              id: 'rename',
+              label: 'Rename sheet',
+              run: () => setRenaming({ id: menuSheet.id, name: menuSheet.name }),
+            },
+            {
+              id: 'delete',
+              label: 'Delete sheet',
+              danger: true,
+              disabled: sheets.length <= 1,
+              run: () => onDelete(menuSheet.id),
+            },
+          ]}
+          onClose={(restoreFocus) => {
+            const id = menu.id;
+            setMenu(null);
+            if (restoreFocus) requestAnimationFrame(() => tabElement(id)?.focus());
+          }}
+        />
       )}
     </div>
   );

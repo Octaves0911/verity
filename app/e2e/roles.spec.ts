@@ -65,6 +65,11 @@ test('admins change a workbook; others clone it, raise a pull request, and pull 
   await page.keyboard.press('Enter');
   await expect(cell(page, 5, 1)).toHaveText('4');
   await expect(page.getByRole('button', { name: 'Save version (commit)' })).toBeDisabled();
+  // No sheet actions either: no add button, and right-clicking a tab offers nothing to change.
+  await expect(page.getByRole('button', { name: 'Add sheet' })).toHaveCount(0);
+  await page.getByRole('tab', { name: 'Plan' }).click({ button: 'right' });
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await page.getByRole('tab', { name: 'Inputs' }).click();
   await expect(page.getByTestId('scenario')).toBeVisible();
   await expectNoViolations(page, 'A read-only workbook');
 
