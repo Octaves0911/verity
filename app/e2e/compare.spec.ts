@@ -94,8 +94,8 @@ test('compare the current scenario with another one, and a version from history'
   await expect(cell(page, 5, 1)).toHaveAttribute('data-diff', 'changed');
 
   // From history: compare the very first version with what's on screen.
-  await page.getByRole('button', { name: 'History' }).click();
-  const history = page.getByRole('complementary', { name: 'History' });
+  await page.getByRole('button', { name: 'History', exact: true }).click();
+  const history = page.getByRole('complementary', { name: 'History', exact: true });
   await history.getByRole('button', { name: /^Start tracking/ }).click();
   await history.getByRole('button', { name: "Compare with what's on screen" }).click();
   await expect(

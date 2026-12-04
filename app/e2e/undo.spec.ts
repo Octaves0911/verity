@@ -25,8 +25,8 @@ async function openSample(page: Page) {
 }
 
 async function undoFromHistory(page: Page, message: RegExp) {
-  await page.getByRole('button', { name: 'History' }).click();
-  const history = page.getByRole('complementary', { name: 'History' });
+  await page.getByRole('button', { name: 'History', exact: true }).click();
+  const history = page.getByRole('complementary', { name: 'History', exact: true });
   await history.getByRole('button', { name: message }).click();
   await history.getByRole('button', { name: 'Undo this version (revert)' }).click();
 }
@@ -51,9 +51,9 @@ test('undo an older version from History; later work is kept and nothing leaves 
   await expect(page.getByRole('grid')).toBeVisible();
   await expect(cell(page, 1, 1)).toHaveText('1,200,000');
   await expect(cell(page, 5, 1)).toHaveText('5');
-  await page.getByRole('button', { name: 'History' }).click();
+  await page.getByRole('button', { name: 'History', exact: true }).click();
   const list = page
-    .getByRole('complementary', { name: 'History' })
+    .getByRole('complementary', { name: 'History', exact: true })
     .getByTestId('history-list')
     .getByRole('button');
   await expect(list).toHaveCount(4);
@@ -82,8 +82,8 @@ test('undo a version whose cell was changed again later: decide what to keep', a
 
 test('the first version cannot be undone, and says why', async ({ page }) => {
   await openSample(page);
-  await page.getByRole('button', { name: 'History' }).click();
-  const history = page.getByRole('complementary', { name: 'History' });
+  await page.getByRole('button', { name: 'History', exact: true }).click();
+  const history = page.getByRole('complementary', { name: 'History', exact: true });
   await history.getByRole('button', { name: /^Start tracking/ }).click();
   await expect(history.getByRole('button', { name: 'Undo this version (revert)' })).toHaveCount(0);
 });

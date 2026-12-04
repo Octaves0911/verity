@@ -94,7 +94,7 @@ test('drafting a version message with AI fills the fields; saving still needs a 
   await expect(save.getByTestId('narration-source')).toHaveCount(0);
   await save.getByRole('button', { name: 'Save version' }).click();
   await expect(save).toBeHidden();
-  await page.getByRole('button', { name: 'History' }).click();
+  await page.getByRole('button', { name: 'History', exact: true }).click();
   await expect(page.getByRole('complementary', { name: /History/ })).toContainText(
     'Hire three more engineers',
   );

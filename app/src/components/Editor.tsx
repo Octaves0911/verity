@@ -26,6 +26,8 @@ import { RevertScreen } from './RevertScreen';
 import { ProposalsScreen } from './ProposalsScreen';
 import { AiSettingsDialog } from './AiSettingsDialog';
 import { GuidedTour } from './GuidedTour';
+import { BisectScreen } from './BisectScreen';
+import { CellHistoryPanel } from './CellHistoryPanel';
 import { ScenarioCompareScreen } from './ScenarioCompareScreen';
 import { ImportReportPanel } from './ImportReportPanel';
 import { SaveVersionDialog } from './SaveVersionDialog';
@@ -117,6 +119,7 @@ export function Editor({ workbookId }: { workbookId: string }) {
   const [reverting, setReverting] = useState<string | null>(null);
   /** Whether the "compare scenarios" screen is open. */
   const [comparingScenarios, setComparingScenarios] = useState(false);
+  const [bisecting, setBisecting] = useState(false);
   const [proposalsOpen, setProposalsOpen] = useState(false);
   const [aiSettingsOpen, setAiSettingsOpen] = useState(false);
   /** The change proposal being merged, while the merge screen is open for it. */
@@ -126,7 +129,7 @@ export function Editor({ workbookId }: { workbookId: string }) {
     title: string;
   } | null>(null);
   /** The side panel: version history or compare. Only one is open at a time. */
-  const [panel, setPanel] = useState<'history' | 'compare' | null>(null);
+  const [panel, setPanel] = useState<'history' | 'compare' | 'cell' | null>(null);
   const [compareBase, setCompareBase] = useState<CompareBase>({ kind: 'saved' });
   const [highlight, setHighlight] = useState(true);
   const [compareView, setCompareView] = useState<CompareView | null>(null);
@@ -769,6 +772,7 @@ export function Editor({ workbookId }: { workbookId: string }) {
             disabled={merging !== null || reverting !== null}
             onClick={() => {
               setComparingScenarios(false);
+              setBisecting(false);
               setProposalsOpen(!proposalsOpen);
             }}
           >
@@ -779,7 +783,10 @@ export function Editor({ workbookId }: { workbookId: string }) {
             className="btn"
             aria-pressed={comparingScenarios}
             disabled={merging !== null || reverting !== null}
-            onClick={() => setComparingScenarios(!comparingScenarios)}
+            onClick={() => {
+              setBisecting(false);
+              setComparingScenarios(!comparingScenarios);
+            }}
           >
             Compare scenarios
           </button>
@@ -792,6 +799,28 @@ export function Editor({ workbookId }: { workbookId: string }) {
             onClick={() => setPanel(panel === 'compare' ? null : 'compare')}
           >
             Compare (diff)
+          </button>
+          <button
+            type="button"
+            className="btn"
+            aria-expanded={panel === 'cell'}
+            aria-controls="cell-history-panel"
+            onClick={() => setPanel(panel === 'cell' ? null : 'cell')}
+          >
+            Cell history (blame)
+          </button>
+          <button
+            type="button"
+            className="btn"
+            aria-pressed={bisecting}
+            disabled={merging !== null || reverting !== null}
+            onClick={() => {
+              setComparingScenarios(false);
+              setProposalsOpen(false);
+              setBisecting(!bisecting);
+            }}
+          >
+            Find what broke it (bisect)
           </button>
           <button
             type="button"
@@ -848,7 +877,7 @@ export function Editor({ workbookId }: { workbookId: string }) {
         />
       )}
 
-      {!merging && !reverting && !comparingScenarios && !proposalsOpen && (
+      {!merging && !reverting && !comparingScenarios && !bisecting && !proposalsOpen && (
         <Toolbar
           canUndo={state.canUndo}
           canRedo={state.canRedo}
@@ -863,7 +892,7 @@ export function Editor({ workbookId }: { workbookId: string }) {
         />
       )}
 
-      {!merging && !reverting && !comparingScenarios && !proposalsOpen && (
+      {!merging && !reverting && !comparingScenarios && !bisecting && !proposalsOpen && (
         <FormulaBar
           address={areaLabel(area)}
           input={activeCell?.input ?? ''}
@@ -899,6 +928,29 @@ export function Editor({ workbookId }: { workbookId: string }) {
             goToCell(target, row, col);
           }}
           onMerge={(p) => void mergeProposal(p)}
+        />
+      )}
+      {bisecting && !merging && !reverting && (
+        <BisectScreen
+          state={state}
+          initialCell={`${sheet.name}!${addressOf(selection.active)}`}
+          onClose={() => {
+            setBisecting(false);
+            grid.current?.focus();
+          }}
+          onOpenVersion={(hash) => {
+            setBisecting(false);
+            void viewVersion(hash);
+          }}
+          onUndo={(hash) => {
+            setBisecting(false);
+            startUndo(hash);
+          }}
+          onShowCell={(target, row, col) => {
+            setBisecting(false);
+            goToCell(target, row, col);
+            setPanel('cell');
+          }}
         />
       )}
       {comparingScenarios && !merging && !reverting && (
@@ -950,7 +1002,9 @@ export function Editor({ workbookId }: { workbookId: string }) {
       )}
       <div
         className="flex min-h-0 flex-1"
-        hidden={merging !== null || reverting !== null || comparingScenarios || proposalsOpen}
+        hidden={
+          merging !== null || reverting !== null || comparingScenarios || bisecting || proposalsOpen
+        }
       >
         <div className="min-w-0 flex-1">
           <Grid
@@ -989,6 +1043,17 @@ export function Editor({ workbookId }: { workbookId: string }) {
             onClose={() => setPanel(null)}
           />
         )}
+        {panel === 'cell' && (
+          <CellHistoryPanel
+            state={state}
+            sheetId={sheetId}
+            row={selection.active.row}
+            col={selection.active.col}
+            onOpenVersion={(hash) => void viewVersion(hash)}
+            onUndo={startUndo}
+            onClose={() => setPanel(null)}
+          />
+        )}
         {panel === 'compare' && (
           <ComparePanel
             state={state}
@@ -1003,7 +1068,7 @@ export function Editor({ workbookId }: { workbookId: string }) {
         )}
       </div>
 
-      {!merging && !reverting && !comparingScenarios && !proposalsOpen && (
+      {!merging && !reverting && !comparingScenarios && !bisecting && !proposalsOpen && (
         <SheetTabs
           sheets={state.sheets}
           activeId={sheetId}

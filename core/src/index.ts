@@ -32,3 +32,4 @@ export * from './io';
 export { objectChildren } from './objects';
 export { cellInputText, parseCellInput, type CellInputResult } from './input';
 export * from './risk';
+export * from './investigate';

@@ -96,6 +96,7 @@ import {
 import { buildCompare } from './compare';
 import { previewMerge as previewMergeView, type MergeChoices } from './merge-view';
 import { previewRevert as previewRevertView } from './revert-view';
+import { cellHistoryView, runBisect, type BisectInput } from './investigate';
 import { compareScenarios as compareScenariosCore, type OutputPick } from './scenario-compare';
 import {
   anchorFor,
@@ -993,6 +994,23 @@ export class EngineService implements AsyncEngine {
         throw new ServiceError('INVALID_INPUT', (error as Error).message);
       }
     });
+  }
+
+  /* Investigating: blame and bisect ---------------------------------------- */
+
+  cellHistory(sheetId: string, row: number, col: number) {
+    return this.run(() => {
+      try {
+        return cellHistoryView(this.open().repo, sheetId, row, col);
+      } catch (error) {
+        if (error instanceof ServiceError || (error as { code?: string }).code) throw error;
+        throw new ServiceError('INVALID_INPUT', (error as Error).message);
+      }
+    });
+  }
+
+  bisect(input: BisectInput) {
+    return this.run(() => runBisect(this.open().repo, input));
   }
 
   /* Change proposals ------------------------------------------------------- */

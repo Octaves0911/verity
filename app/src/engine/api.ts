@@ -26,6 +26,16 @@ export type { RevertPreview } from './revert-view';
 export type { OutputPick, ScenarioComparison, ScenarioOutput } from './scenario-compare';
 export type { CommentView, ProposalReview, ProposalSummary, ProposalView } from './proposals';
 import type { ProposalSummary, ProposalView } from './proposals';
+export type {
+  BisectChange,
+  BisectInput,
+  BisectStepView,
+  BisectView,
+  CellHistoryItem,
+  CellHistoryView,
+} from './investigate';
+export type { CheckOp } from './check-ops';
+import type { BisectInput, BisectView, CellHistoryView } from './investigate';
 import type { OutputPick, ScenarioComparison } from './scenario-compare';
 import type { RevertPreview } from './revert-view';
 
@@ -352,6 +362,10 @@ export interface EngineApi {
    * The current scenario includes unsaved changes.
    */
   compareScenarios(names: string[], picks?: OutputPick[]): ScenarioComparison;
+  /** "Who changed this?" (blame): the saved versions that changed one cell, newest first. */
+  cellHistory(sheetId: string, row: number, col: number): CellHistoryView;
+  /** "Find what broke it" (bisect): the first version between two where a cell check fails. */
+  bisect(input: BisectInput): BisectView;
   /** Brings back a deleted scenario, under its old name or `as`. */
   restoreScenario(name: string, as?: string): WorkbookState;
   /** Brings discarded changes back into the working tree, on top of what is there now. */
@@ -423,6 +437,8 @@ export const ENGINE_METHODS = [
   'setCommentResolved',
   'setProposalStatus',
   'compareScenarios',
+  'cellHistory',
+  'bisect',
   'restoreScenario',
   'recoverDiscarded',
   'revert',

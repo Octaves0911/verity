@@ -67,9 +67,9 @@ test('merge with a conflict: see the three versions, decide, and merge', async (
   await expect(page.getByRole('status').filter({ hasText: 'Merged Lean into main' })).toBeVisible();
   await expect(cell(page, 5, 1)).toHaveText('3');
   await expect(cell(page, 7, 1)).toHaveText('1');
-  await page.getByRole('button', { name: 'History' }).click();
+  await page.getByRole('button', { name: 'History', exact: true }).click();
   const first = page
-    .getByRole('complementary', { name: 'History' })
+    .getByRole('complementary', { name: 'History', exact: true })
     .getByTestId('history-list')
     .getByRole('button')
     .first();

@@ -40,8 +40,8 @@ test('the history shows every version, scenarios in their own lane, and filters'
   page,
 }) => {
   await buildHistory(page);
-  await page.getByRole('button', { name: 'History' }).click();
-  const panel = page.getByRole('complementary', { name: 'History' });
+  await page.getByRole('button', { name: 'History', exact: true }).click();
+  const panel = page.getByRole('complementary', { name: 'History', exact: true });
   const list = panel.getByTestId('history-list').getByRole('button');
   await expect(panel.getByTestId('history-count')).toHaveText('4 versions');
   await expect(list).toHaveCount(4);
@@ -68,8 +68,8 @@ test('the history shows every version, scenarios in their own lane, and filters'
 
 test('open an older version read-only, then go back to the latest', async ({ page }) => {
   await buildHistory(page);
-  await page.getByRole('button', { name: 'History' }).click();
-  const panel = page.getByRole('complementary', { name: 'History' });
+  await page.getByRole('button', { name: 'History', exact: true }).click();
+  const panel = page.getByRole('complementary', { name: 'History', exact: true });
   await panel.getByRole('button', { name: /^Change Inputs!B6 from 4 to 5/ }).click();
   const detail = panel.getByTestId('version-detail');
   await expect(detail).toContainText('Inputs: 1 cell changed');
@@ -101,8 +101,8 @@ test('open an older version read-only, then go back to the latest', async ({ pag
 test('opening a version with unsaved changes asks first', async ({ page }) => {
   await buildHistory(page);
   await setEngineers(page, '8');
-  await page.getByRole('button', { name: 'History' }).click();
-  const panel = page.getByRole('complementary', { name: 'History' });
+  await page.getByRole('button', { name: 'History', exact: true }).click();
+  const panel = page.getByRole('complementary', { name: 'History', exact: true });
   await panel.getByRole('button', { name: /^Start tracking/ }).click();
   await panel.getByRole('button', { name: 'Open this version (read-only)' }).click();
   const prompt = page.getByRole('dialog', { name: 'You have unsaved changes' });
