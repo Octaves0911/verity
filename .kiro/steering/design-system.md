@@ -6,3 +6,4 @@
 - WCAG AA contrast, visible focus states, reduced-motion support.
 - Every screen needs designed empty, loading and error states.
 - Every core action must be reachable by keyboard.
+- Prefer a menu entry (and a command palette entry) over a new always-visible button. Keep visible buttons for the one primary action (Save version) and what is needed constantly (undo, redo).

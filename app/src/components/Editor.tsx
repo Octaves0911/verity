@@ -1,15 +1,18 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   CellView,
   CompareView,
   EditResult,
   ImportReportView,
+  UpstreamStatus,
   WorkbookState,
 } from '@/engine/api';
 import { engine } from '@/engine/client';
+import { plural } from '@/lib/describe';
 import { parseTsv, toTsv } from '@/lib/grid/clipboard';
 import { addressOf, areaLabel, areaSize, type Area, type Pos } from '@/lib/grid/geometry';
 import type { Frozen } from '@/lib/grid/layout';
@@ -35,7 +38,11 @@ import { ImportReportPanel } from './ImportReportPanel';
 import { SaveVersionDialog } from './SaveVersionDialog';
 import { ScenarioMenu } from './ScenarioMenu';
 import { SheetTabs } from './SheetTabs';
-import { Toolbar, type ToolbarAction } from './Toolbar';
+import { UndoRedo, type ToolbarAction } from './Toolbar';
+import { CommandPalette, commandsOf } from './CommandPalette';
+import { MenuBar } from './MenuBar';
+import { buildMenus, type FreezeChoice, type Panel } from './editor-menus';
+import { CloneDialog, PeopleDialog, PullRequestDialog } from './AccessDialogs';
 
 const keyOf = (row: number, col: number) => `${row}:${col}`;
 
@@ -124,7 +131,15 @@ export function Editor({ workbookId }: { workbookId: string }) {
   const [bisecting, setBisecting] = useState(false);
   const [proposalsOpen, setProposalsOpen] = useState(false);
   const [aiSettingsOpen, setAiSettingsOpen] = useState(false);
+  const router = useRouter();
   const [rulesOpen, setRulesOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [cloneOpen, setCloneOpen] = useState(false);
+  const [peopleOpen, setPeopleOpen] = useState(false);
+  const [prOpen, setPrOpen] = useState(false);
+  /** A clone's standing against its original (versions to pull); null when not a clone. */
+  const [upstream, setUpstream] = useState<UpstreamStatus | null>(null);
+  const [upstreamTick, setUpstreamTick] = useState(0);
   /** Counts saved versions, so the Halloween skin can send up a ghost. */
   const [savedCount, setSavedCount] = useState(0);
   /** The change proposal being merged, while the merge screen is open for it. */
@@ -152,7 +167,11 @@ export function Editor({ workbookId }: { workbookId: string }) {
   const clip = useRef<{ text: string; sheetId: string; area: Area; cut: boolean } | null>(null);
 
   const sheet = state?.sheets.find((s) => s.id === sheetId) ?? null;
-  const readOnly = state?.head.kind === 'detached';
+  /** An old version is open (read-only for everyone). */
+  const viewingOld = state?.head.kind === 'detached';
+  /** Someone else's workbook: only its admins can change it. */
+  const notAdmin = state?.access.role === 'member';
+  const readOnly = viewingOld || notAdmin;
   const defaultBranch = state?.branches.find((b) => b.isDefault)?.name ?? 'main';
   const backTarget =
     returnTo && state?.branches.some((b) => b.name === returnTo) ? returnTo : defaultBranch;
@@ -251,6 +270,23 @@ export function Editor({ workbookId }: { workbookId: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state?.workbookId]);
 
+  // A clone asks how far it is from its original whenever its versions change.
+  const hasUpstream = state?.upstream?.workbookId;
+  const headCommit = state?.headCommit;
+  useEffect(() => {
+    if (!hasUpstream) {
+      setUpstream(null);
+      return;
+    }
+    let cancelled = false;
+    engine
+      .upstreamStatus()
+      .then((status) => !cancelled && setUpstream(status))
+      .catch(() => !cancelled && setUpstream(null));
+    return () => {
+      cancelled = true;
+    };
+  }, [hasUpstream, headCommit, upstreamTick]);
   // Ctrl/Cmd+S opens "Save version" instead of the browser's "save page" dialog. It does not
   // wait for the screen to catch up: a cell still being typed in is committed first, and the
   // dialog asks the engine (which runs calls in order) what is unsaved.
@@ -261,9 +297,15 @@ export function Editor({ workbookId }: { workbookId: string }) {
         event.preventDefault();
         onSaveShortcut.current();
       }
+      if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 'k') {
+        // Before the grid sees it: on a Mac the grid takes Ctrl+K for a typed "k".
+        event.preventDefault();
+        event.stopPropagation();
+        setPaletteOpen(true);
+      }
     };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
   }, []);
 
   /* Running engine calls -------------------------------------------------- */
@@ -373,7 +415,7 @@ export function Editor({ workbookId }: { workbookId: string }) {
   };
 
   onSaveShortcut.current = () => {
-    if (state?.head.kind !== 'branch' || saving) return;
+    if (state?.head.kind !== 'branch' || saving || notAdmin) return;
     if (editing) void commitEdit(null);
     setSaving({});
   };
@@ -745,115 +787,169 @@ export function Editor({ workbookId }: { workbookId: string }) {
 
   const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
   const { rows: selRows, cols: selCols } = areaSize(area);
+  const freezeChoice: FreezeChoice =
+    frozen.rows === 0 && frozen.cols === 0
+      ? 'none'
+      : frozen.rows === 1 && frozen.cols === 0
+        ? 'row'
+        : frozen.rows === 0 && frozen.cols === 1
+          ? 'col'
+          : 'custom';
+  const download = (format: 'xlsx' | 'csv') => {
+    void engine
+      .exportFile(format)
+      .then(({ fileName, bytes }) => {
+        const type =
+          format === 'csv'
+            ? 'text/csv'
+            : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+        const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type }));
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = fileName;
+        document.body.append(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        setNotice(`Downloaded ${fileName}.`);
+      })
+      .catch((error: unknown) => setNotice(describe(error)));
+  };
+  const cloneThis = async (name: string) => {
+    const next = await engine.cloneWorkbook(workbookId, name);
+    router.push(`/w/${next.workbookId}`);
+  };
+  /** Pull upstream changes: fetch the original's main, then merge it like any scenario. */
+  const pullUpstream = async () => {
+    setNotice(null);
+    try {
+      const { branch, incoming } = await engine.fetchUpstream();
+      setUpstreamTick((n) => n + 1);
+      if (incoming === 0)
+        setNotice(`You already have everything from ${upstream?.name ?? 'the original'}.`);
+      else startMerge(branch);
+    } catch (error) {
+      setNotice(describe(error));
+    }
+  };
+  const menus = buildMenus({
+    canEdit: !readOnly,
+    dirty: state.dirty,
+    canUndo: state.canUndo,
+    canRedo: state.canRedo,
+    screenBusy: merging !== null || reverting !== null,
+    panel,
+    proposalsOpen,
+    comparingScenarios,
+    bisecting,
+    rowsLabel: selRows > 1 ? `${selRows} rows` : 'row',
+    colsLabel: selCols > 1 ? `${selCols} columns` : 'column',
+    freeze: freezeChoice,
+    isClone: state.upstream !== null,
+    behind: upstream?.behind ?? 0,
+    isAdmin: state.access.role === 'admin',
+    controlled: state.access.controlled,
+    run: {
+      undo: () => onToolbar('undo'),
+      redo: () => onToolbar('redo'),
+      discard: () => setConfirmDiscard(true),
+      save: () => onSaveShortcut.current(),
+      insert: (kind) => onToolbar(`insert-${kind}` as ToolbarAction),
+      remove: (kind) => onToolbar(kind === 'rows' ? 'delete-rows' : 'delete-cols'),
+      format: (format) => void apply(() => engine.formatCells(sheetId, area, format)),
+      freeze: (choice) =>
+        setFreeze(
+          choice === 'row'
+            ? { rows: 1, cols: 0 }
+            : choice === 'col'
+              ? { rows: 0, cols: 1 }
+              : choice === 'cursor'
+                ? { rows: selection.active.row, cols: selection.active.col }
+                : { rows: 0, cols: 0 },
+        ),
+      togglePanel: (target: Panel) => setPanel(panel === target ? null : target),
+      toggleProposals: () => {
+        setComparingScenarios(false);
+        setBisecting(false);
+        setProposalsOpen(!proposalsOpen);
+      },
+      toggleCompareScenarios: () => {
+        setBisecting(false);
+        setProposalsOpen(false);
+        setComparingScenarios(!comparingScenarios);
+      },
+      toggleBisect: () => {
+        setComparingScenarios(false);
+        setProposalsOpen(false);
+        setBisecting(!bisecting);
+      },
+      openRules: () => setRulesOpen(true),
+      openAi: () => setAiSettingsOpen(true),
+      openPeople: () => setPeopleOpen(true),
+      openClone: () => setCloneOpen(true),
+      openPullRequest: () => setPrOpen(true),
+      pullUpstream: () => void pullUpstream(),
+      download,
+    },
+  });
+  const commands = commandsOf(menus);
 
   return (
     <div className="flex h-screen flex-col">
-      <header
-        className="flex flex-wrap items-center gap-3 border-b px-3 py-2"
-        style={{ borderColor: 'var(--line)' }}
-      >
-        <h1 className="text-lg font-semibold">{state.name}</h1>
-        <ScenarioMenu
-          state={state}
-          onSwitch={(name) => void switchTo(name)}
-          onCreate={createScenario}
-          onRename={renameScenario}
-          onDelete={(name) => setDeleteScenario({ name, unmerged: false })}
-          onMerge={startMerge}
-          onRestore={restoreScenario}
-          onRecoverDiscarded={recoverDiscarded}
-        />
-        <div className="ml-auto flex items-center gap-2">
-          <SkinToggle />
-          <button type="button" className="btn" onClick={() => setRulesOpen(true)}>
-            Guard rules
-          </button>
-          <button type="button" className="btn" onClick={() => setAiSettingsOpen(true)}>
-            AI settings
-          </button>
+      <header className="border-b px-3 pt-2" style={{ borderColor: 'var(--line)' }}>
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="text-lg font-semibold">{state.name}</h1>
+          <ScenarioMenu
+            state={state}
+            onSwitch={(name) => void switchTo(name)}
+            onCreate={createScenario}
+            onRename={renameScenario}
+            onDelete={(name) => setDeleteScenario({ name, unmerged: false })}
+            onMerge={startMerge}
+            onRestore={restoreScenario}
+            onRecoverDiscarded={recoverDiscarded}
+          />
+          {state.access.controlled && (
+            <span
+              className="role-badge"
+              data-role={state.access.role}
+              title={`Signed in as ${state.access.user}. Owner: ${state.access.owner}.`}
+              data-testid="role-badge"
+            >
+              <span aria-hidden="true">{state.access.role === 'admin' ? '★' : '👁'}</span>
+              {state.access.role === 'admin' ? 'Admin' : 'View only'}
+            </span>
+          )}
+          <div className="ml-auto flex items-center gap-2">
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={!state.dirty || readOnly}
+              title="Save version (Ctrl/⌘+S)"
+              data-tour="save"
+              onClick={() => setSaving({})}
+            >
+              Save version (commit)
+            </button>
+            <SkinToggle />
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 py-1">
+          <MenuBar menus={menus} onClosed={() => grid.current?.focus()} />
+          <UndoRedo
+            canUndo={state.canUndo}
+            canRedo={state.canRedo}
+            readOnly={readOnly}
+            onAction={onToolbar}
+          />
           <button
             type="button"
-            className="btn"
-            aria-pressed={proposalsOpen}
-            disabled={merging !== null || reverting !== null}
-            onClick={() => {
-              setComparingScenarios(false);
-              setBisecting(false);
-              setProposalsOpen(!proposalsOpen);
-            }}
+            className="palette-trigger ml-auto"
+            onClick={() => setPaletteOpen(true)}
+            aria-keyshortcuts="Control+K Meta+K"
           >
-            Proposals
-          </button>
-          <button
-            type="button"
-            className="btn"
-            aria-pressed={comparingScenarios}
-            disabled={merging !== null || reverting !== null}
-            onClick={() => {
-              setBisecting(false);
-              setComparingScenarios(!comparingScenarios);
-            }}
-          >
-            Compare scenarios
-          </button>
-          <button
-            type="button"
-            className="btn"
-            aria-expanded={panel === 'compare'}
-            aria-controls="compare-panel"
-            data-tour="compare"
-            onClick={() => setPanel(panel === 'compare' ? null : 'compare')}
-          >
-            Compare (diff)
-          </button>
-          <button
-            type="button"
-            className="btn"
-            aria-expanded={panel === 'cell'}
-            aria-controls="cell-history-panel"
-            onClick={() => setPanel(panel === 'cell' ? null : 'cell')}
-          >
-            Cell history (blame)
-          </button>
-          <button
-            type="button"
-            className="btn"
-            aria-pressed={bisecting}
-            disabled={merging !== null || reverting !== null}
-            onClick={() => {
-              setComparingScenarios(false);
-              setProposalsOpen(false);
-              setBisecting(!bisecting);
-            }}
-          >
-            Find what broke it (bisect)
-          </button>
-          <button
-            type="button"
-            className="btn"
-            aria-expanded={panel === 'history'}
-            aria-controls="history-panel"
-            onClick={() => setPanel(panel === 'history' ? null : 'history')}
-          >
-            History
-          </button>
-          <button
-            type="button"
-            className="btn"
-            disabled={!state.dirty || readOnly}
-            onClick={() => setConfirmDiscard(true)}
-          >
-            Discard changes
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={!state.dirty || readOnly}
-            title="Save version (Ctrl/⌘+S)"
-            data-tour="save"
-            onClick={() => setSaving({})}
-          >
-            Save version (commit)
+            <span>Search commands</span>
+            <kbd>{/Mac/.test(navigator.platform) ? '⌘K' : 'Ctrl+K'}</kbd>
           </button>
         </div>
       </header>
@@ -861,7 +957,7 @@ export function Editor({ workbookId }: { workbookId: string }) {
       <EditorSpooks saved={savedCount} />
       <GuidedTour enabled={state.name.endsWith('(sample)')} />
 
-      {readOnly && (
+      {viewingOld && (
         <div
           role="status"
           className="flex items-center gap-3 border-b px-3 py-2 text-sm"
@@ -873,6 +969,56 @@ export function Editor({ workbookId }: { workbookId: string }) {
           </button>
         </div>
       )}
+      {notAdmin && !viewingOld && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center gap-3 border-b px-3 py-2 text-sm"
+          style={{ borderColor: 'var(--line)', background: 'var(--accent-soft)' }}
+          data-testid="read-only-banner"
+        >
+          <span>
+            You are signed in as <strong>{state.access.user}</strong>. This workbook belongs to{' '}
+            <strong>{state.access.owner}</strong>, so you can look at it but not change it. Clone it
+            to work on your own copy.
+          </span>
+          <button type="button" className="btn btn-primary" onClick={() => setCloneOpen(true)}>
+            Clone to edit
+          </button>
+        </div>
+      )}
+      {state.upstream && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center gap-3 border-b px-3 py-1.5 text-sm"
+          style={{ borderColor: 'var(--line)', background: 'var(--header)' }}
+          data-testid="clone-bar"
+        >
+          <span>
+            Clone of <strong>{upstream?.name ?? state.upstream.name}</strong>.{' '}
+            {upstream === null
+              ? 'Checking for new versions…'
+              : !upstream.exists
+                ? 'The original no longer exists.'
+                : upstream.behind > 0
+                  ? `The original has ${plural(upstream.behind, 'new version')} you do not have yet.`
+                  : 'You have everything from the original.'}
+            {upstream && upstream.pullRequests.length > 0 && (
+              <>
+                {' '}
+                {upstream.pullRequests
+                  .slice(0, 3)
+                  .map((p) => `Pull request #${p.number} is ${p.status}.`)
+                  .join(' ')}
+              </>
+            )}
+          </span>
+          {upstream?.exists && upstream.behind > 0 && (
+            <button type="button" className="btn" onClick={() => void pullUpstream()}>
+              Pull upstream changes…
+            </button>
+          )}
+        </div>
+      )}
 
       {report && (
         <ImportReportPanel
@@ -881,21 +1027,6 @@ export function Editor({ workbookId }: { workbookId: string }) {
             sessionStorage.removeItem(`verity:import-report:${workbookId}`);
             setReport(null);
           }}
-        />
-      )}
-
-      {!merging && !reverting && !comparingScenarios && !bisecting && !proposalsOpen && (
-        <Toolbar
-          canUndo={state.canUndo}
-          canRedo={state.canRedo}
-          readOnly={readOnly}
-          rowsLabel={selRows > 1 ? `${selRows} rows` : 'row'}
-          colsLabel={selCols > 1 ? `${selCols} columns` : 'column'}
-          frozen={frozen}
-          freezeAtCursor={{ rows: selection.active.row, cols: selection.active.col }}
-          onAction={onToolbar}
-          onFormat={(format) => void apply(() => engine.formatCells(sheetId, area, format))}
-          onFreeze={setFreeze}
         />
       )}
 
@@ -1114,6 +1245,44 @@ export function Editor({ workbookId }: { workbookId: string }) {
       </footer>
 
       <AiSettingsDialog open={aiSettingsOpen} onClose={() => setAiSettingsOpen(false)} />
+      <CommandPalette
+        open={paletteOpen}
+        commands={commands}
+        onClose={() => {
+          setPaletteOpen(false);
+          grid.current?.focus();
+        }}
+      />
+      <CloneDialog
+        open={cloneOpen}
+        workbookName={state.name}
+        onClose={() => setCloneOpen(false)}
+        onConfirm={cloneThis}
+      />
+      <PeopleDialog
+        open={peopleOpen}
+        state={state}
+        onClose={() => setPeopleOpen(false)}
+        onSaved={(next) => {
+          setState(next);
+          setPeopleOpen(false);
+          setNotice('Saved who can change this workbook.');
+        }}
+      />
+      {prOpen && (
+        <PullRequestDialog
+          open={prOpen}
+          state={state}
+          onClose={() => setPrOpen(false)}
+          onRaised={(result) => {
+            setPrOpen(false);
+            setUpstreamTick((n) => n + 1);
+            setNotice(
+              `Pull request #${result.number} ${result.updated ? 'updated' : 'raised'} in ${result.upstreamName}. Its admins can review it there.`,
+            );
+          }}
+        />
+      )}
       <GuardRulesDialog
         open={rulesOpen}
         version={state}

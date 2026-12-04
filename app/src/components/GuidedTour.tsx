@@ -23,7 +23,7 @@ const STEPS: Step[] = [
   {
     target: 'compare',
     title: 'Compare (diff)',
-    text: 'See exactly which cells you edited, which results moved because of them, and anything worth checking, like cash turning negative.',
+    text: 'Open Version, then Compare (diff): see exactly which cells you edited, which results moved because of them, and anything worth checking, like cash turning negative. Press Ctrl or ⌘ + K to search every command.',
   },
   {
     target: 'save',

@@ -58,10 +58,11 @@ export interface WorkbookCardProps {
   workbook: WorkbookSummary;
   onRename(workbook: WorkbookSummary): void;
   onDelete(workbook: WorkbookSummary): void;
+  onClone(workbook: WorkbookSummary): void;
 }
 
 /** A workbook on the home screen, in the style of a Google Sheets file card. */
-export function WorkbookCard({ workbook, onRename, onDelete }: WorkbookCardProps) {
+export function WorkbookCard({ workbook, onRename, onDelete, onClone }: WorkbookCardProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -124,6 +125,21 @@ export function WorkbookCard({ workbook, onRename, onDelete }: WorkbookCardProps
           {preview && (
             <p className="truncate text-xs" style={{ color: 'var(--muted)' }}>
               {plural(preview.sheetCount, 'sheet')} · {plural(preview.scenarios, 'scenario')}
+              {workbook.owner && workbook.owner !== 'You' ? ` · by ${workbook.owner}` : ''}
+            </p>
+          )}
+          {(workbook.role === 'member' || workbook.upstreamName) && (
+            <p className="flex flex-wrap gap-1 pt-1 text-xs">
+              {workbook.role === 'member' && (
+                <span className="role-badge" data-role="member">
+                  <span aria-hidden="true">👁</span> View only
+                </span>
+              )}
+              {workbook.upstreamName && (
+                <span className="role-badge" title={`Cloned from ${workbook.upstreamName}`}>
+                  Clone of {workbook.upstreamName}
+                </span>
+              )}
             </p>
           )}
         </div>
@@ -147,17 +163,24 @@ export function WorkbookCard({ workbook, onRename, onDelete }: WorkbookCardProps
               className="wb-menu"
               onKeyDown={onMenuKey}
             >
-              <button type="button" role="menuitem" onClick={() => choose(onRename)}>
-                Rename
+              <button type="button" role="menuitem" onClick={() => choose(onClone)}>
+                Clone
               </button>
-              <button
-                type="button"
-                role="menuitem"
-                className="wb-menu-danger"
-                onClick={() => choose(onDelete)}
-              >
-                Delete
-              </button>
+              {workbook.role === 'admin' && (
+                <>
+                  <button type="button" role="menuitem" onClick={() => choose(onRename)}>
+                    Rename
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="wb-menu-danger"
+                    onClick={() => choose(onDelete)}
+                  >
+                    Delete
+                  </button>
+                </>
+              )}
             </div>
           )}
         </div>

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { choose } from './menu';
 
 const cell = (page: Page, row: number, col: number) => page.locator(`#cell-${row}-${col}`);
 
@@ -166,7 +167,7 @@ test('deleting a scenario with unmerged work asks twice; discarding asks once', 
   await page.keyboard.press('Escape');
 
   await setEngineers(page, '8');
-  await page.getByRole('button', { name: 'Discard changes' }).click();
+  await choose(page, 'Edit', 'Discard changes');
   await page
     .getByRole('dialog', { name: 'Discard unsaved changes?' })
     .getByRole('button', { name: 'Discard changes' })

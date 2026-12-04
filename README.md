@@ -148,7 +148,7 @@ Key decisions:
 
 ## Testing
 
-- 266 engine tests, 113 app tests and 5 MCP server tests, including fast-check properties named
+- 266 engine tests, 121 app tests and 5 MCP server tests, including fast-check properties named
   after PRD §14 (P1 to P11, P13 to P15). Shrunk counterexamples from real bugs are kept as
   regression tests.
 - 43 Playwright tests cover the user flows (first run, scenario, merge, investigation, review)
@@ -177,6 +177,12 @@ Key decisions:
 | 2:50-3:00 | Close           | "Version control for the spreadsheets that run the world's money."                                                                                                                                                                   |
 
 ## Limitations
+
+- **Roles are a working model, not a lock.** Verity keeps everything in the browser and has no
+  sign-in, so a person is the name typed on the home page ("Your name on saved versions"), and
+  anyone can type another name. Clones, pull requests and pulls work between workbooks in the
+  same browser. Real enforcement across people and devices needs accounts and a server
+  (PRD §10, §16). Workbooks whose owner never set a name have no roles.
 
 - Blame heat map, audit report export, protected branches, natural-language guard rules (AI-07)
   and sync between devices are not built yet (PRD P1). Guard rules are workbook settings, not

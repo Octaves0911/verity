@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { expectNoViolations } from './axe';
+import { choose } from './menu';
 
 const cell = (page: Page, row: number, col: number) => page.locator(`#cell-${row}-${col}`);
 
@@ -15,7 +16,7 @@ test('a guard rule warns on save and merge, and finds the version that broke it'
 }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Try the sample model' }).click();
-  await page.getByRole('button', { name: 'Guard rules' }).click();
+  await choose(page, 'Tools', 'Guard rules');
   const dialog = page.getByRole('dialog', { name: 'Guard rules' });
   await expect(dialog.getByTestId('rules-empty')).toBeVisible();
   await dialog.getByLabel('Name').fill('Cash never negative');
@@ -45,7 +46,7 @@ test('a guard rule warns on save and merge, and finds the version that broke it'
   await expect(save).toBeHidden();
 
   // The rule now fails; find where it broke.
-  await page.getByRole('button', { name: 'Guard rules' }).click();
+  await choose(page, 'Tools', 'Guard rules');
   await expect(list).toContainText('fails');
   await expect(list.getByRole('button', { name: 'Plan!F11 = -2,746' })).toBeVisible();
   await list.getByRole('button', { name: 'Find the version that broke it' }).click();

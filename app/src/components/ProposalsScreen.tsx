@@ -103,7 +103,8 @@ export function ProposalsScreen({ state, onClose, onMerge, onGoTo }: ProposalsSc
     }
   };
 
-  const canPropose = state.branches.length >= 2;
+  const isAdmin = state.access.role === 'admin';
+  const canPropose = isAdmin && state.branches.length >= 2;
 
   return (
     <section
@@ -240,7 +241,9 @@ export function ProposalsScreen({ state, onClose, onMerge, onGoTo }: ProposalsSc
               )}
               {!canPropose && (
                 <p style={{ color: 'var(--muted)' }}>
-                  Create a second scenario first; a proposal merges one scenario into another.
+                  {isAdmin
+                    ? 'Create a second scenario first; a proposal merges one scenario into another.'
+                    : 'Only admins can open proposals here. To suggest a change, clone this workbook, make the change in your copy and raise a pull request from there.'}
                 </p>
               )}
 
@@ -269,7 +272,10 @@ export function ProposalsScreen({ state, onClose, onMerge, onGoTo }: ProposalsSc
                         <span className="font-medium">{p.title}</span>
                         <StatusBadge status={p.status} />
                         <span className="w-full text-xs" style={{ color: 'var(--muted)' }}>
-                          {p.source} → {p.target} · by {p.author} · {relativeTime(p.createdAt)}
+                          {p.origin
+                            ? `from ${p.origin.workbookName} (${p.origin.branch})`
+                            : p.source}{' '}
+                          → {p.target} · by {p.author} · {relativeTime(p.createdAt)}
                           {p.comments
                             ? ` · ${plural(p.comments, 'comment')}${p.openComments ? ` (${p.openComments} open)` : ''}`
                             : ''}
@@ -294,8 +300,14 @@ export function ProposalsScreen({ state, onClose, onMerge, onGoTo }: ProposalsSc
                   {view.title} <StatusBadge status={view.status} />
                 </h3>
                 <p style={{ color: 'var(--muted)' }}>
-                  Merge <strong>{view.source}</strong> into <strong>{view.target}</strong> ·
-                  proposed by {view.author}, {relativeTime(view.createdAt)}
+                  Merge{' '}
+                  <strong>
+                    {view.origin
+                      ? `${view.origin.workbookName} (${view.origin.branch})`
+                      : view.source}
+                  </strong>{' '}
+                  into <strong>{view.target}</strong> · proposed by {view.author},{' '}
+                  {relativeTime(view.createdAt)}
                 </p>
                 {view.description && <p className="whitespace-pre-wrap pt-2">{view.description}</p>}
               </header>
@@ -334,6 +346,7 @@ export function ProposalsScreen({ state, onClose, onMerge, onGoTo }: ProposalsSc
                       disabled={
                         view.review.status === 'missing' ||
                         view.review.status === 'included' ||
+                        !isAdmin ||
                         state.dirty
                       }
                       onClick={() => onMerge(view)}
@@ -343,10 +356,14 @@ export function ProposalsScreen({ state, onClose, onMerge, onGoTo }: ProposalsSc
                     <button
                       type="button"
                       className="btn"
+                      disabled={!isAdmin && view.author !== state.access.user}
                       onClick={() => void act(() => engine.setProposalStatus(view.id, 'closed'))}
                     >
                       Close without merging
                     </button>
+                    {!isAdmin && (
+                      <span style={{ color: 'var(--muted)' }}>Only an admin can merge.</span>
+                    )}
                     {state.dirty && (
                       <span style={{ color: 'var(--muted)' }}>
                         Save or discard your unsaved changes to merge.

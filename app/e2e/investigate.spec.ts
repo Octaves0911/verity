@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { expectNoViolations } from './axe';
+import { choose } from './menu';
 
 const cell = (page: Page, row: number, col: number) => page.locator(`#cell-${row}-${col}`);
 
@@ -25,7 +26,7 @@ test('a result looks wrong: bisect finds the version, blame shows who, undo fixe
   for (const v of ['5', '6', '7', '8']) await saveEngineers(page, v);
 
   // Runway should be at least 12 months. Which version broke that?
-  await page.getByRole('button', { name: 'Find what broke it (bisect)' }).click();
+  await choose(page, 'Version', 'Find what broke it (bisect)');
   const screen = page.getByRole('region', { name: 'Find what broke it (bisect)' });
   await screen.getByLabel('Cell').fill('Plan!F16');
   await screen.getByLabel('should be').selectOption('>=');
@@ -63,6 +64,6 @@ test('a result looks wrong: bisect finds the version, blame shows who, undo fixe
 test('bisect explains when there is nothing to search', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Try the sample model' }).click();
-  await page.getByRole('button', { name: 'Find what broke it (bisect)' }).click();
+  await choose(page, 'Version', 'Find what broke it (bisect)');
   await expect(page.getByTestId('bisect-too-few')).toBeVisible();
 });

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { choose, menuCommand } from './menu';
 
 const cell = (page: Page, row: number, col: number) => page.locator(`#cell-${row}-${col}`);
 
@@ -40,7 +41,7 @@ test('the history shows every version, scenarios in their own lane, and filters'
   page,
 }) => {
   await buildHistory(page);
-  await page.getByRole('button', { name: 'History', exact: true }).click();
+  await choose(page, 'Version', 'History');
   const panel = page.getByRole('complementary', { name: 'History', exact: true });
   const list = panel.getByTestId('history-list').getByRole('button');
   await expect(panel.getByTestId('history-count')).toHaveText('4 versions');
@@ -68,7 +69,7 @@ test('the history shows every version, scenarios in their own lane, and filters'
 
 test('open an older version read-only, then go back to the latest', async ({ page }) => {
   await buildHistory(page);
-  await page.getByRole('button', { name: 'History', exact: true }).click();
+  await choose(page, 'Version', 'History');
   const panel = page.getByRole('complementary', { name: 'History', exact: true });
   await panel.getByRole('button', { name: /^Change Inputs!B6 from 4 to 5/ }).click();
   const detail = panel.getByTestId('version-detail');
@@ -91,7 +92,8 @@ test('open an older version read-only, then go back to the latest', async ({ pag
   await page.keyboard.press('Enter');
   await expect(cell(page, 5, 1)).toHaveText('5');
   await expect(page.getByRole('button', { name: 'Save version (commit)' })).toBeDisabled();
-  await expect(page.getByRole('button', { name: 'Insert row above' })).toBeDisabled();
+  await expect(await menuCommand(page, 'Insert', 'Row above')).toBeDisabled();
+  await page.keyboard.press('Escape');
 
   await page.getByRole('button', { name: 'Back to main' }).click();
   await expect(page.getByTestId('scenario')).toContainText('main');
@@ -101,7 +103,7 @@ test('open an older version read-only, then go back to the latest', async ({ pag
 test('opening a version with unsaved changes asks first', async ({ page }) => {
   await buildHistory(page);
   await setEngineers(page, '8');
-  await page.getByRole('button', { name: 'History', exact: true }).click();
+  await choose(page, 'Version', 'History');
   const panel = page.getByRole('complementary', { name: 'History', exact: true });
   await panel.getByRole('button', { name: /^Start tracking/ }).click();
   await panel.getByRole('button', { name: 'Open this version (read-only)' }).click();

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { expectNoViolations } from './axe';
+import { choose } from './menu';
 
 const cell = (page: Page, row: number, col: number) => page.locator(`#cell-${row}-${col}`);
 
@@ -24,7 +25,7 @@ test('editor, compare and history', async ({ page }) => {
   await cell(page, 5, 1).click();
   await page.keyboard.type('7');
   await page.keyboard.press('Enter');
-  await page.getByRole('button', { name: 'Compare (diff)' }).click();
+  await choose(page, 'Version', 'Compare (diff)');
   await expect(page.getByTestId('narration-text')).toBeVisible();
   await expectNoViolations(page, 'Compare panel');
   await page.keyboard.press('ControlOrMeta+s');
@@ -33,7 +34,7 @@ test('editor, compare and history', async ({ page }) => {
   await expectNoViolations(page, 'Save dialog');
   await save.getByRole('button', { name: 'Save version' }).click();
   await expect(save).toBeHidden();
-  await page.getByRole('button', { name: 'History', exact: true }).click();
+  await choose(page, 'Version', 'History');
   await expect(page.getByTestId('history-list')).toBeVisible();
   await expectNoViolations(page, 'History panel');
 });
@@ -59,7 +60,7 @@ test('merge with a conflict, and proposals', async ({ page }) => {
   await page.getByRole('button', { name: 'Switch to main' }).click();
   await saveAs('9');
 
-  await page.getByRole('button', { name: 'Proposals' }).click();
+  await choose(page, 'Version', 'Proposals');
   await page.getByRole('button', { name: 'New proposal' }).click();
   await page.getByLabel('Title').fill('Run lean');
   await page.getByRole('button', { name: 'Create proposal' }).click();

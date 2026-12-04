@@ -38,6 +38,8 @@ test('workbooks show as cards with a preview, and can be searched, renamed and o
   // Rename through the card menu, using the keyboard.
   await page.getByRole('button', { name: 'More actions for Untitled workbook' }).click();
   const menu = page.getByRole('menu', { name: 'Actions for Untitled workbook' });
+  await expect(menu.getByRole('menuitem', { name: 'Clone' })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
   await expect(menu.getByRole('menuitem', { name: 'Rename' })).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await expect(menu.getByRole('menuitem', { name: 'Delete' })).toBeFocused();

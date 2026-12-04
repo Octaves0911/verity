@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { choose } from './menu';
 
 const cell = (page: Page, row: number, col: number) => page.locator(`#cell-${row}-${col}`);
 
@@ -29,7 +30,7 @@ test('unsaved changes are highlighted with their kind, and the numbers they move
   await page.getByRole('tab', { name: 'Inputs' }).click();
   await type(page, 5, 1, '7');
   await type(page, 10, 0, 'New note');
-  await page.getByRole('button', { name: 'Compare (diff)' }).click();
+  await choose(page, 'Version', 'Compare (diff)');
   const panel = page.getByRole('complementary', { name: 'Compare' });
   await expect(panel.getByTestId('compare-summary')).toContainText('2 cells edited');
 
@@ -63,7 +64,7 @@ test('a formula typed over is flagged as something to check', async ({ page }) =
   await openSample(page);
   await page.getByRole('tab', { name: 'Plan' }).click();
   await type(page, 15, 5, '20');
-  await page.getByRole('button', { name: 'Compare (diff)' }).click();
+  await choose(page, 'Version', 'Compare (diff)');
   const risks = page.getByRole('complementary', { name: 'Compare' }).getByTestId('risk-list');
   await expect(risks).toContainText('Plan!F16');
   await expect(risks).toContainText('no longer updates');
@@ -83,7 +84,7 @@ test('compare the current scenario with another one, and a version from history'
   await type(page, 5, 1, '2');
   await saveVersion(page);
 
-  await page.getByRole('button', { name: 'Compare (diff)' }).click();
+  await choose(page, 'Version', 'Compare (diff)');
   const panel = page.getByRole('complementary', { name: 'Compare' });
   await panel
     .getByLabel("What's on screen, compared with")
@@ -94,7 +95,7 @@ test('compare the current scenario with another one, and a version from history'
   await expect(cell(page, 5, 1)).toHaveAttribute('data-diff', 'changed');
 
   // From history: compare the very first version with what's on screen.
-  await page.getByRole('button', { name: 'History', exact: true }).click();
+  await choose(page, 'Version', 'History');
   const history = page.getByRole('complementary', { name: 'History', exact: true });
   await history.getByRole('button', { name: /^Start tracking/ }).click();
   await history.getByRole('button', { name: "Compare with what's on screen" }).click();

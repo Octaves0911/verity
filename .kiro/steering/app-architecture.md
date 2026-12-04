@@ -6,3 +6,5 @@
 - Everything crossing the worker boundary must be plain data (structured clone). No class instances, functions or Maps in API results.
 - Storage is IndexedDB through Dexie (`app/src/engine/persist.ts`). Objects and refs are saved in one transaction. History changes are saved before the call returns; cell edits autosave after a short delay. Saves check a version number so another tab's changes are never overwritten.
 - End-to-end tests (`app/e2e`, Playwright) run against the production build in the installed Chrome: `npm run build && npm run e2e --workspace app`.
+- Roles are enforced in `EngineService`, not in components: calls that change a workbook go through `write()` (admin only; see `engine/access.ts`), and the UI only mirrors that (`state.access`). Clones, pull requests and pull-upstream copy objects between workbooks with `engine/sharing.ts` (hash-checked).
+- The editor's commands are defined once in `components/editor-menus.ts`; the menu bar and the command palette (Ctrl or ⌘ + K) both read from it. Add new commands there, not as new header buttons.

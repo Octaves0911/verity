@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { choose } from './menu';
 
 const cell = (page: Page, row: number, col: number) => page.locator(`#cell-${row}-${col}`);
 const addressBox = (page: Page) => page.locator('#address-box');
@@ -129,7 +130,7 @@ test('fill down, copy and paste move formulas; inserted rows keep them pointing 
 
   // Insert a row above row 1: everything shifts down and formulas follow.
   await cell(page, 0, 0).click();
-  await page.getByRole('button', { name: 'Insert row above' }).click();
+  await choose(page, 'Insert', 'Row above');
   await expect(cell(page, 3, 1)).toHaveText('30');
   await cell(page, 3, 1).click();
   await expect(page.getByTestId('formula-bar')).toHaveValue('=A4*10');
@@ -149,7 +150,7 @@ test('freeze panes keep the top row in view, and the grid is announced as a grid
   await expect(grid).toHaveAttribute('aria-colcount', '27');
   await expect(cell(page, 0, 0)).toHaveAttribute('aria-label', 'A1, Header');
 
-  await page.getByLabel('Freeze').selectOption('row');
+  await choose(page, 'Format', 'Freeze top row');
   await grid.evaluate((el) => (el.scrollTop = 1500));
   await expect(cell(page, 0, 0)).toBeInViewport();
   await expect(cell(page, 0, 0)).toHaveText('Header');

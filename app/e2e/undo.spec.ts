@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { choose } from './menu';
 
 const cell = (page: Page, row: number, col: number) => page.locator(`#cell-${row}-${col}`);
 
@@ -25,7 +26,7 @@ async function openSample(page: Page) {
 }
 
 async function undoFromHistory(page: Page, message: RegExp) {
-  await page.getByRole('button', { name: 'History', exact: true }).click();
+  await choose(page, 'Version', 'History');
   const history = page.getByRole('complementary', { name: 'History', exact: true });
   await history.getByRole('button', { name: message }).click();
   await history.getByRole('button', { name: 'Undo this version (revert)' }).click();
@@ -51,7 +52,7 @@ test('undo an older version from History; later work is kept and nothing leaves 
   await expect(page.getByRole('grid')).toBeVisible();
   await expect(cell(page, 1, 1)).toHaveText('1,200,000');
   await expect(cell(page, 5, 1)).toHaveText('5');
-  await page.getByRole('button', { name: 'History', exact: true }).click();
+  await choose(page, 'Version', 'History');
   const list = page
     .getByRole('complementary', { name: 'History', exact: true })
     .getByTestId('history-list')
@@ -82,7 +83,7 @@ test('undo a version whose cell was changed again later: decide what to keep', a
 
 test('the first version cannot be undone, and says why', async ({ page }) => {
   await openSample(page);
-  await page.getByRole('button', { name: 'History', exact: true }).click();
+  await choose(page, 'Version', 'History');
   const history = page.getByRole('complementary', { name: 'History', exact: true });
   await history.getByRole('button', { name: /^Start tracking/ }).click();
   await expect(history.getByRole('button', { name: 'Undo this version (revert)' })).toHaveCount(0);
@@ -110,7 +111,7 @@ test('bring back a deleted scenario and discarded changes', async ({ page }) => 
 
   // Discard an edit too.
   await type(page, 7, 1, '9');
-  await page.getByRole('button', { name: 'Discard changes' }).click();
+  await choose(page, 'Edit', 'Discard changes');
   await page
     .getByRole('dialog', { name: 'Discard unsaved changes?' })
     .getByRole('button', { name: 'Discard changes' })

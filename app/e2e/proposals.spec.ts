@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { choose } from './menu';
 
 const cell = (page: Page, row: number, col: number) => page.locator(`#cell-${row}-${col}`);
 
@@ -19,7 +20,7 @@ test('propose a scenario, review it, comment on a cell, and merge it', async ({ 
   await save.getByRole('button', { name: 'Save version' }).click();
   await expect(save).toBeHidden();
 
-  await page.getByRole('button', { name: 'Proposals' }).click();
+  await choose(page, 'Version', 'Proposals');
   const screen = page.getByRole('region', { name: 'Change proposals (pull requests)' });
   await expect(screen.getByTestId('proposals-empty')).toBeVisible();
   await screen.getByRole('button', { name: 'New proposal' }).click();
@@ -52,7 +53,7 @@ test('propose a scenario, review it, comment on a cell, and merge it', async ({ 
   // The pinned cell opens on the grid.
   await comments.getByRole('button', { name: 'Show Inputs!B6 on the grid' }).click();
   await expect(page.locator('#address-box')).toHaveValue('B6');
-  await page.getByRole('button', { name: 'Proposals' }).click();
+  await choose(page, 'Version', 'Proposals');
   await screen.getByRole('button', { name: /#1 Hire three more engineers/ }).click();
 
   // Merge switches to main and records the proposal.
@@ -66,6 +67,6 @@ test('propose a scenario, review it, comment on a cell, and merge it', async ({ 
   await expect(page.getByTestId('scenario')).toContainText('main');
   await expect(cell(page, 5, 1)).toHaveText('7');
 
-  await page.getByRole('button', { name: 'Proposals' }).click();
+  await choose(page, 'Version', 'Proposals');
   await expect(screen.getByTestId('proposal-list')).toContainText('Merged');
 });

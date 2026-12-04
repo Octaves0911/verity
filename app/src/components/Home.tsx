@@ -7,6 +7,7 @@ import { engine } from '@/engine/client';
 import { authorName, setAuthorName } from '@/lib/settings';
 import { HomeScene, SkinToggle } from './Halloween';
 import { Dialog } from './Dialog';
+import { CloneDialog } from './AccessDialogs';
 import { SheetIcon, WorkbookCard } from './WorkbookCard';
 
 const ACCEPT = '.xlsx,.xlsm,.csv,.tsv';
@@ -22,6 +23,7 @@ export function Home() {
   const [toDelete, setToDelete] = useState<WorkbookSummary | null>(null);
   const [name, setName] = useState('');
   const [toRename, setToRename] = useState<WorkbookSummary | null>(null);
+  const [toClone, setToClone] = useState<WorkbookSummary | null>(null);
   const [renameText, setRenameText] = useState('');
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState<'changed' | 'name'>('changed');
@@ -37,8 +39,21 @@ export function Home() {
 
   useEffect(() => {
     setName(authorName() === 'You' ? '' : authorName());
-    void refresh();
+    // The engine needs to know who is looking, so cards show what that person may do.
+    void engine
+      .setAuthor({ name: authorName() })
+      .catch(() => undefined)
+      .then(refresh);
   }, [refresh]);
+
+  /** Saves the typed name and tells the engine, so roles on the cards follow it at once. */
+  const saveName = () => {
+    setAuthorName(name);
+    void engine
+      .setAuthor({ name: authorName() })
+      .catch(() => undefined)
+      .then(refresh);
+  };
 
   const create = async (input: CreateWorkbookInput, label: string) => {
     setError(null);
@@ -139,7 +154,7 @@ export function Home() {
                 className="ml-auto flex flex-wrap items-center gap-2 text-sm"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  setAuthorName(name);
+                  saveName();
                 }}
               >
                 <label htmlFor="author-name">Your name on saved versions</label>
@@ -149,7 +164,7 @@ export function Home() {
                   placeholder="You"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  onBlur={() => setAuthorName(name)}
+                  onBlur={saveName}
                 />
               </form>
             </div>
@@ -281,6 +296,7 @@ export function Home() {
                       setToRename(w);
                     }}
                     onDelete={setToDelete}
+                    onClone={setToClone}
                   />
                 ))}
               </ul>
@@ -307,6 +323,18 @@ export function Home() {
           &ldquo;{toDelete?.name}&rdquo; and its whole history will be removed from this browser.
           This cannot be undone. Export it first if you want a copy.
         </Dialog>
+        <CloneDialog
+          open={toClone !== null}
+          workbookName={toClone?.name ?? ''}
+          onClose={() => setToClone(null)}
+          onConfirm={async (cloneName) => {
+            const target = toClone;
+            if (!target) return;
+            await engine.setAuthor({ name: authorName() });
+            const state = await engine.cloneWorkbook(target.id, cloneName);
+            router.push(`/w/${state.workbookId}`);
+          }}
+        />
         <Dialog
           open={toRename !== null}
           title="Rename workbook"

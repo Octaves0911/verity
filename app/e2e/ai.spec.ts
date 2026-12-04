@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { choose } from './menu';
 
 const cell = (page: Page, row: number, col: number) => page.locator(`#cell-${row}-${col}`);
 
@@ -28,7 +29,7 @@ async function fakeAi(page: Page, reply: string) {
 
 test('without AI set up, the compare panel gives an automatic summary', async ({ page }) => {
   await hireSeven(page);
-  await page.getByRole('button', { name: 'Compare (diff)' }).click();
+  await choose(page, 'Version', 'Compare (diff)');
   const narration = page.getByTestId('narration');
   await expect(narration.getByTestId('narration-source')).toHaveText(/Automatic summary/);
   await expect(narration.getByTestId('narration-text')).toContainText(
@@ -45,7 +46,7 @@ test('AI text is labelled, and a number the change does not contain is removed',
 }) => {
   const posts = await fakeAi(page, 'Engineers rise from 4 to 7, so runway falls from 14 to 11.');
   await hireSeven(page);
-  await page.getByRole('button', { name: 'Compare (diff)' }).click();
+  await choose(page, 'Version', 'Compare (diff)');
   const narration = page.getByTestId('narration');
   await expect(narration.getByTestId('narration-source')).toHaveText(/AI-generated/);
   await expect(narration.getByTestId('narration-text')).toHaveText(
@@ -58,11 +59,11 @@ test('AI text is labelled, and a number the change does not contain is removed',
 test('hiding values sends placeholders; the reply gets the values back', async ({ page }) => {
   const posts = await fakeAi(page, 'Runway moves from [v3] to [v4].');
   await hireSeven(page);
-  await page.getByRole('button', { name: 'AI settings' }).click();
+  await choose(page, 'Tools', 'AI settings');
   const dialog = page.getByRole('dialog', { name: 'AI settings' });
   await dialog.getByLabel(/Hide cell values from AI/).check();
   await dialog.getByRole('button', { name: 'Done' }).click();
-  await page.getByRole('button', { name: 'Compare (diff)' }).click();
+  await choose(page, 'Version', 'Compare (diff)');
   await expect(page.getByTestId('narration-source')).toHaveText(/AI-generated/);
   const sent = JSON.stringify(posts.at(-1)!.facts);
   expect(sent).not.toContain('"7"');
@@ -71,7 +72,7 @@ test('hiding values sends placeholders; the reply gets the values back', async (
 
   // Switching AI off goes back to the automatic summary without asking the server.
   const before = posts.length;
-  await page.getByRole('button', { name: 'AI settings' }).click();
+  await choose(page, 'Tools', 'AI settings');
   await dialog.getByLabel(/Use AI for summaries/).uncheck();
   await dialog.getByRole('button', { name: 'Done' }).click();
   await expect(page.getByTestId('narration-source')).toHaveText(/Automatic summary/);
@@ -94,7 +95,7 @@ test('drafting a version message with AI fills the fields; saving still needs a 
   await expect(save.getByTestId('narration-source')).toHaveCount(0);
   await save.getByRole('button', { name: 'Save version' }).click();
   await expect(save).toBeHidden();
-  await page.getByRole('button', { name: 'History', exact: true }).click();
+  await choose(page, 'Version', 'History');
   await expect(page.getByRole('complementary', { name: /History/ })).toContainText(
     'Hire three more engineers',
   );

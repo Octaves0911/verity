@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { choose } from './menu';
 
 const cell = (page: Page, row: number, col: number) => page.locator(`#cell-${row}-${col}`);
 
@@ -29,7 +30,7 @@ test('compare three scenarios side by side on the key results, and add a cell', 
   await scenarioWith(page, 'Lean', '2');
   await scenarioWith(page, 'Aggressive', '9');
 
-  await page.getByRole('button', { name: 'Compare scenarios' }).click();
+  await choose(page, 'Version', 'Compare scenarios');
   const screen = page.getByRole('region', { name: 'Compare scenarios' });
   const table = screen.getByTestId('scenario-table');
   await expect(table.getByRole('columnheader')).toHaveText([
