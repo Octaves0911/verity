@@ -13,8 +13,23 @@ export default defineConfig({
   reporter: 'list',
   use: {
     baseURL: `http://localhost:${PORT}`,
-    channel: process.env.PW_CHANNEL ?? 'chrome',
+    // The installed Google Chrome; no browser download needed. PW_CHANNEL picks another installed
+    // channel (msedge, chrome-beta); PW_EXECUTABLE points at any Chromium-based browser binary.
+    ...(process.env.PW_EXECUTABLE ? {} : { channel: process.env.PW_CHANNEL ?? 'chrome' }),
     headless: true,
+    launchOptions: {
+      ...(process.env.PW_EXECUTABLE ? { executablePath: process.env.PW_EXECUTABLE } : {}),
+      // Skip the work a desktop Chrome does at start-up (first-run, sync, extensions, update
+      // checks), which is what made a context occasionally slow to open.
+      args: [
+        '--no-first-run',
+        '--no-default-browser-check',
+        '--disable-extensions',
+        '--disable-sync',
+        '--disable-background-networking',
+        '--disable-component-update',
+      ],
+    },
   },
   webServer: {
     command: `npx next start -p ${PORT}`,

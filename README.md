@@ -63,6 +63,7 @@ Run from the repository root.
 | `npm run format` | Prettier. |
 | `npm run build --workspace app` | Production build. |
 | `npm run build --workspace app && npm run e2e --workspace app` | Browser tests (Playwright, installed Google Chrome) including axe accessibility scans. |
+| `PW_CHANNEL=msedge` or `PW_EXECUTABLE=/path/to/browser` | Run the browser tests in another installed Chromium-based browser. No Playwright browser download is needed. |
 | `npm run perf --workspace core` | Performance budgets including the 100,000-cell case. |
 | `npm run demo:merge --workspace core` (also `demo`, `demo:semantic`, `demo:revert`, `demo:io`) | Engine demos in the terminal. |
 
