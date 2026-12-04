@@ -752,9 +752,6 @@ export function Editor({ workbookId }: { workbookId: string }) {
         className="flex flex-wrap items-center gap-3 border-b px-3 py-2"
         style={{ borderColor: 'var(--line)' }}
       >
-        <Link href="/" className="btn" aria-label="Back to workbooks">
-          ← Workbooks
-        </Link>
         <h1 className="text-lg font-semibold">{state.name}</h1>
         <ScenarioMenu
           state={state}

@@ -10,10 +10,10 @@ test('workbooks show as cards with a preview, and can be searched, renamed and o
 
   await page.getByRole('button', { name: 'Try the sample model' }).click();
   await expect(page.getByRole('grid')).toBeVisible();
-  await page.getByRole('link', { name: 'Back to workbooks' }).click();
+  await page.goBack();
   await page.getByRole('button', { name: 'Blank workbook' }).click();
   await expect(page.getByRole('grid')).toBeVisible();
-  await page.getByRole('link', { name: 'Back to workbooks' }).click();
+  await page.goBack();
 
   const cards = page.getByTestId('workbook-card');
   await expect(cards).toHaveCount(2);
