@@ -122,8 +122,7 @@ export function GuidedTour({ kind }: { kind: TourKind | null }) {
     <section
       aria-label="Guided tour"
       aria-live="polite"
-      className="flex flex-wrap items-center gap-3 border-b px-3 py-2 text-sm"
-      style={{ borderColor: 'var(--accent)', background: 'var(--accent-soft)' }}
+      className="tour-bar flex flex-wrap items-center gap-3 border-b px-3 py-2 text-sm"
       data-testid="tour"
     >
       <span className="font-figures text-xs" style={{ color: 'var(--muted)' }}>

@@ -109,7 +109,7 @@ export function ProposalsScreen({ state, onClose, onMerge, onGoTo }: ProposalsSc
   return (
     <section
       aria-labelledby="proposals-heading"
-      className="flex min-h-0 flex-1 flex-col"
+      className="screen-in flex min-h-0 flex-1 flex-col"
       style={{ background: 'var(--paper)' }}
     >
       <div

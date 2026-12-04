@@ -71,7 +71,9 @@ export function WorkbookCard({ workbook, onRename, onDelete, onClone }: Workbook
   // Focus the first item when the menu opens; close it on a click elsewhere.
   useEffect(() => {
     if (!menuOpen) return;
-    menu.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
+    menu.current
+      ?.querySelector<HTMLButtonElement>('[role="menuitem"]')
+      ?.focus({ preventScroll: true });
     const close = (e: MouseEvent) => {
       if (!menu.current?.contains(e.target as Node) && e.target !== trigger.current)
         setMenuOpen(false);
@@ -88,11 +90,11 @@ export function WorkbookCard({ workbook, onRename, onDelete, onClone }: Workbook
     if (e.key === 'Escape') {
       e.preventDefault();
       setMenuOpen(false);
-      trigger.current?.focus();
+      trigger.current?.focus({ preventScroll: true });
     } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       const next = (at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
-      items[next]?.focus();
+      items[next]?.focus({ preventScroll: true });
     } else if (e.key === 'Tab') {
       setMenuOpen(false);
     }

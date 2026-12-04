@@ -86,7 +86,7 @@ export function RevertScreen({ state, hash, onDone, onCancel }: RevertScreenProp
   return (
     <section
       aria-labelledby="revert-heading"
-      className="flex min-h-0 flex-1 flex-col"
+      className="screen-in flex min-h-0 flex-1 flex-col"
       style={{ background: 'var(--paper)' }}
     >
       <div

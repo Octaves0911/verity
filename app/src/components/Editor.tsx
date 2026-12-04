@@ -895,8 +895,8 @@ export function Editor({ workbookId }: { workbookId: string }) {
   const commands = commandsOf(menus);
 
   return (
-    <div className="flex h-screen flex-col">
-      <header className="border-b px-3 pt-2" style={{ borderColor: 'var(--line)' }}>
+    <div className="app-in flex h-screen flex-col">
+      <header className="app-header border-b px-3 pt-2" style={{ borderColor: 'var(--line)' }}>
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-lg font-semibold">{state.name}</h1>
           <ScenarioMenu

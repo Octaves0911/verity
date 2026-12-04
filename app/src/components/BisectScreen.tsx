@@ -103,7 +103,7 @@ export function BisectScreen(props: BisectScreenProps) {
   return (
     <section
       aria-labelledby="bisect-heading"
-      className="flex min-h-0 flex-1 flex-col"
+      className="screen-in flex min-h-0 flex-1 flex-col"
       style={{ background: 'var(--paper)' }}
     >
       <div

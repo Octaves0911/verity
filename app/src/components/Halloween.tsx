@@ -94,13 +94,13 @@ export function Pumpkin({ className = '' }: { className?: string }) {
 export function Spider({ className = '' }: { className?: string }) {
   return (
     <svg viewBox="0 0 40 120" className={className} aria-hidden="true" focusable="false">
-      <line x1="20" y1="0" x2="20" y2="88" stroke="#6b7280" strokeWidth="1" />
-      <g fill="#1f1235">
+      <line x1="20" y1="0" x2="20" y2="88" stroke="var(--spider-thread)" strokeWidth="1" />
+      <g fill="var(--spider)">
         <ellipse cx="20" cy="100" rx="8" ry="9" />
         <circle cx="20" cy="89" r="5" />
         <path
           d="M12 96l-9-6M12 100l-10 0M12 104l-9 6M28 96l9-6M28 100l10 0M28 104l9 6"
-          stroke="#1f1235"
+          stroke="var(--spider)"
           strokeWidth="2"
           strokeLinecap="round"
         />
@@ -130,6 +130,7 @@ export function HomeScene() {
   if (skin !== 'halloween') return null;
   return (
     <div className="spook-layer" aria-hidden="true" data-testid="halloween-scene">
+      <div className="spook-moon" />
       <Web className="spook-web" />
       <Spider className="spook-spider" />
       <Bat className="spook-bat spook-bat-1" />

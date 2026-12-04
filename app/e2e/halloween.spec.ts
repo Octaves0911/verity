@@ -14,9 +14,14 @@ test('the Halloween clipart is on by default, the pumpkin button hides it, and t
 
   const toggle = page.getByRole('button', { name: 'Halloween theme' });
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'night');
   await toggle.click();
+  // Daylight: the light theme, no clipart, and still readable.
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'day');
+  await expectNoViolations(page, 'Home in Daylight');
   await expect(scene).toHaveCount(0);
   await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'day');
   await expect(page.getByTestId('halloween-scene')).toHaveCount(0);
   await page.getByRole('button', { name: 'Halloween theme' }).click();
   await expect(page.getByTestId('halloween-scene')).toBeVisible();
@@ -44,4 +49,20 @@ test('saving a version sends up a ghost; with reduced motion nothing flies', asy
   expect(
     await page.locator('.spook-ghost').evaluate((el) => getComputedStyle(el).animationName),
   ).toBe('none');
+});
+
+test('the editor passes the accessibility checks in Daylight too', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Halloween theme' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'day');
+  await page.getByRole('button', { name: 'Try the sample model' }).click();
+  await expect(page.getByRole('grid')).toBeVisible();
+  await page.getByRole('tab', { name: 'Inputs' }).click();
+  await page.locator('#cell-5-1').click();
+  await page.keyboard.type('7');
+  await page.keyboard.press('Enter');
+  await page.getByRole('menubar').getByRole('menuitem', { name: 'Version', exact: true }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Compare (diff)' }).click();
+  await expect(page.getByTestId('narration-text')).toBeVisible();
+  await expectNoViolations(page, 'The editor in Daylight');
 });

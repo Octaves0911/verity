@@ -96,7 +96,7 @@ export function MergeScreen({ state, theirs, proposal, onMerged, onCancel }: Mer
   return (
     <section
       aria-labelledby="merge-heading"
-      className="flex min-h-0 flex-1 flex-col"
+      className="screen-in flex min-h-0 flex-1 flex-col"
       style={{ background: 'var(--paper)' }}
     >
       <div

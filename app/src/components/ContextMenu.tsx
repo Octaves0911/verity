@@ -47,7 +47,9 @@ export function ContextMenu({
   }, [x, y]);
 
   useEffect(() => {
-    ref.current?.querySelector<HTMLElement>('[data-enabled="true"]')?.focus();
+    ref.current
+      ?.querySelector<HTMLElement>('[data-enabled="true"]')
+      ?.focus({ preventScroll: true });
     const away = (e: MouseEvent) => {
       if (!ref.current?.contains(e.target as Node)) closeRef.current(false);
     };
@@ -72,10 +74,10 @@ export function ContextMenu({
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       const step = e.key === 'ArrowDown' ? 1 : -1;
-      enabled[(index + step + enabled.length) % enabled.length]?.focus();
+      enabled[(index + step + enabled.length) % enabled.length]?.focus({ preventScroll: true });
     } else if (e.key === 'Home' || e.key === 'End') {
       e.preventDefault();
-      (e.key === 'Home' ? enabled[0] : enabled[enabled.length - 1])?.focus();
+      (e.key === 'Home' ? enabled[0] : enabled[enabled.length - 1])?.focus({ preventScroll: true });
     } else if (e.key === 'Escape') {
       e.preventDefault();
       closeRef.current(true);

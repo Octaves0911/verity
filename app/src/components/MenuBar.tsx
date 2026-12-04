@@ -84,7 +84,9 @@ export function MenuBar({
     if (open === null) return;
     if (focusFirst.current) {
       focusFirst.current = false;
-      bar.current?.querySelector<HTMLElement>('[role="menu"] [data-enabled="true"]')?.focus();
+      bar.current
+        ?.querySelector<HTMLElement>('[role="menu"] [data-enabled="true"]')
+        ?.focus({ preventScroll: true });
     }
   }, [open]);
 
@@ -97,7 +99,7 @@ export function MenuBar({
     const list = triggers();
     const at = list.findIndex((t) => t.dataset.menuTrigger === from);
     const next = list[(at + step + list.length) % list.length];
-    next?.focus();
+    next?.focus({ preventScroll: true });
     if (openIt && next) {
       focusFirst.current = true;
       setOpen(next.dataset.menuTrigger ?? null);
@@ -112,7 +114,9 @@ export function MenuBar({
       e.preventDefault();
       focusFirst.current = true;
       if (open === id) {
-        bar.current?.querySelector<HTMLElement>('[role="menu"] [data-enabled="true"]')?.focus();
+        bar.current
+          ?.querySelector<HTMLElement>('[role="menu"] [data-enabled="true"]')
+          ?.focus({ preventScroll: true });
         focusFirst.current = false;
       } else setOpen(id);
     } else if (e.key === 'Escape' && open !== null) {
@@ -127,10 +131,10 @@ export function MenuBar({
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       const step = e.key === 'ArrowDown' ? 1 : -1;
-      items[(at + step + items.length) % items.length]?.focus();
+      items[(at + step + items.length) % items.length]?.focus({ preventScroll: true });
     } else if (e.key === 'Home' || e.key === 'End') {
       e.preventDefault();
-      (e.key === 'Home' ? items[0] : items[items.length - 1])?.focus();
+      (e.key === 'Home' ? items[0] : items[items.length - 1])?.focus({ preventScroll: true });
     } else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
       e.preventDefault();
       moveTrigger(id, e.key === 'ArrowRight' ? 1 : -1, true);
@@ -138,7 +142,7 @@ export function MenuBar({
       e.preventDefault();
       triggers()
         .find((t) => t.dataset.menuTrigger === id)
-        ?.focus();
+        ?.focus({ preventScroll: true });
       close(true);
     } else if (e.key === 'Tab') {
       close(false);

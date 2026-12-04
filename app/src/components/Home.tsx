@@ -132,7 +132,7 @@ export function Home() {
     <>
       <HomeScene />
       <div
-        className="relative z-10 min-h-screen"
+        className="app-in relative z-10 min-h-screen"
         onDragOver={(e) => {
           e.preventDefault();
           setDragging(true);
@@ -151,9 +151,9 @@ export function Home() {
         </nav>
 
         <main className="mx-auto max-w-6xl space-y-10 px-6 pb-16 pt-2">
-          <header className="hero space-y-3 text-center">
+          <header className="hero space-y-4 pt-4 text-center">
             <h1 className="wordmark">Verity</h1>
-            <p className="mx-auto max-w-2xl text-xl" style={{ color: 'var(--ink)' }}>
+            <p className="hero-tagline mx-auto max-w-2xl">
               Version control for spreadsheets.{' '}
               <span className="hero-strong">Know what changed. Prove it.</span>
             </p>

@@ -10,7 +10,8 @@ const ROW = 56;
 const LANE = 16;
 const PAD = 14;
 /** Lane colours. Decorative only: every fact they hint at is also written out in text. */
-const COLORS = ['#2e5eaa', '#b45309', '#2f6b3a', '#7a3e9d', '#0e7c86', '#a32020'];
+/** Lane colours come from the theme (see --lane-0 to --lane-5 in globals.css). */
+const COLORS = [0, 1, 2, 3, 4, 5].map((i) => `var(--lane-${i})`);
 const color = (lane: number) => COLORS[lane % COLORS.length]!;
 
 export interface HistoryPanelProps {
