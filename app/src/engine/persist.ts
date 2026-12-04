@@ -6,6 +6,7 @@ import {
   type Hash,
   type RefState,
   type Repo,
+  type GuardRule,
 } from '@verity/core';
 
 /**
@@ -21,6 +22,8 @@ export interface WorkbookRecord {
   name: string;
   createdAt: number;
   updatedAt: number;
+  /** Guard rules. Settings of the workbook, not part of its versions. */
+  rules?: GuardRule[];
 }
 
 export interface ObjectRecord {
@@ -278,6 +281,11 @@ export class PersistentWorkbook {
     this.version = nextVersion;
     this.record.updatedAt = now;
     return { objectsWritten: objects.length };
+  }
+
+  async setRules(rules: GuardRule[]): Promise<void> {
+    await this.db.workbooks.update(this.record.id, { rules });
+    this.record.rules = rules;
   }
 
   async rename(name: string): Promise<void> {

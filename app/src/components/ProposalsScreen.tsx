@@ -320,7 +320,7 @@ export function ProposalsScreen({ state, onClose, onMerge, onGoTo }: ProposalsSc
                     <OutcomeSection
                       title={`What merging changes in ${view.target}`}
                       changes={view.review.changes}
-                      warnings={[]}
+                      warnings={view.review.ruleWarnings ?? []}
                       pending={view.review.status === 'conflicts'}
                       acknowledged={false}
                       onAcknowledge={() => undefined}

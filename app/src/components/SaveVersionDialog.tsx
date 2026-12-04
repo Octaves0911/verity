@@ -148,6 +148,20 @@ export function SaveVersionDialog({ open, scenario, onSaved, onCancel }: SaveVer
               )}
             </ul>
           )}
+          {summary?.ruleWarnings && summary.ruleWarnings.length > 0 && (
+            <ul
+              className="mt-2 space-y-1 rounded border p-2"
+              style={{ borderColor: 'var(--diff-removed)', background: 'var(--diff-removed-soft)' }}
+              data-testid="save-rule-warnings"
+            >
+              {summary.ruleWarnings.map((w) => (
+                <li key={w}>
+                  <span aria-hidden="true">✗ </span>
+                  {w}
+                </li>
+              ))}
+            </ul>
+          )}
           {overwritten > 0 && (
             <p className="mt-2" style={{ color: 'var(--accent)' }}>
               {plural(overwritten, 'formula')} {overwritten === 1 ? 'was' : 'were'} replaced by a

@@ -28,6 +28,7 @@ seam so the AI can describe changes but never make them.
 | Cell history (blame) | Every saved version that changed the selected cell: who, when, the message, and before → after. Merged-in changes are credited to the version that made them. |
 | Find what broke it (bisect) | Name a cell check (for example Plan!F16 is at least 12), a version where it held and one where it fails; Verity halves the search until it finds the first bad version and shows what it edited, with links to blame and undo. |
 | Change proposals (pull requests) | Propose merging a scenario, see what it changes, comment on cells, resolve comments, merge or close. |
+| Guard rules | Rules such as "every number in Plan!F2:F13 is at least 0" or "the sum of B2:B6 equals 100". Checked on screen, when saving, in proposals, and when merging (a merge that newly breaks a rule needs a tick). One click finds the version that broke a rule. |
 | Agents (MCP) | An MCP server (`/mcp`) lets an agent import a model, try ideas in scratch scenarios, compare, blame and bisect. |
 | AI | A plain-English summary of every comparison and proposal, and version-message drafts. Grounded: numbers not in the diff are removed. Works without AI using fixed-wording summaries. |
 
@@ -123,6 +124,7 @@ Run from the repository root.
   src/ai/                   facts from the diff, redaction, grounding filter, templates, server call
   e2e/                      Playwright tests
   investigate/              blame (cell history) and bisect
+  guard/                    guard rules: check, and find the version that broke one
 /mcp      MCP server for agents (stdio), reusing the engine and the app's pure diff code
 /samples  synthetic sample workbook        /vendor  SheetJS 0.20.3 tarball
 /.kiro    steering files and hooks used to build this with Kiro
@@ -141,10 +143,10 @@ Key decisions:
 
 ## Testing
 
-- 259 engine tests, 109 app tests and 5 MCP server tests, including fast-check properties named
+- 266 engine tests, 113 app tests and 5 MCP server tests, including fast-check properties named
   after PRD §14 (P1 to P11, P13 to P15). Shrunk counterexamples from real bugs are kept as
   regression tests.
-- 40 Playwright tests cover the user flows (first run, scenario, merge, investigation, review)
+- 41 Playwright tests cover the user flows (first run, scenario, merge, investigation, review)
   and run axe WCAG 2.1 AA scans on the main screens.
 - Performance (Node, Apple Silicon): 10,000 cells open in about 150 ms and diff + recalculation
   take about 500 ms (budget 1 s); 100,000 cells: about 1 s to open, about 2 s to diff and
@@ -171,8 +173,9 @@ Key decisions:
 
 ## Limitations
 
-- Guard rules, blame heat map, audit report export and sync between devices are not built yet
-  (PRD P1). The MCP server has its own repository; it does not read the browser's workbooks.
+- Blame heat map, audit report export, protected branches, natural-language guard rules (AI-07)
+  and sync between devices are not built yet (PRD P1). Guard rules are workbook settings, not
+  versioned. The MCP server has its own repository; it does not read the browser's workbooks.
 - The grounding filter matches figures, not meaning: an AI sentence that reuses a number from the
   diff in the wrong place (for example "month 10" when 10 is the new runway) is not caught.
 - Hidden rows, charts and pivot tables are not modelled; imports list them in the report.

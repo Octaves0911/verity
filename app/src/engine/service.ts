@@ -97,6 +97,13 @@ import { buildCompare } from './compare';
 import { previewMerge as previewMergeView, type MergeChoices } from './merge-view';
 import { previewRevert as previewRevertView } from './revert-view';
 import { cellHistoryView, runBisect, type BisectInput } from './investigate';
+import {
+  newFailures,
+  rangeToIds,
+  ruleOriginView,
+  ruleViews,
+  type NewRuleInput,
+} from './rules-view';
 import { compareScenarios as compareScenariosCore, type OutputPick } from './scenario-compare';
 import {
   anchorFor,
@@ -118,6 +125,8 @@ export class ServiceError extends Error {
 }
 
 /** How many edit steps can be undone. */
+/** Most guard rules per workbook. */
+const RULE_LIMIT = 50;
 const UNDO_LIMIT = 200;
 
 export interface EngineServiceOptions {
@@ -750,9 +759,13 @@ export class EngineService implements AsyncEngine {
       const saved = getCommit(wb.repo.store, headCommitHash(wb.repo)).snapshot;
       const layouts = this.layouts(working);
       const diff = diffSnapshots(wb.repo.store, saved, working);
-      return summarizeChanges(diff, layouts, (cell, sheetId) =>
+      const summary = summarizeChanges(diff, layouts, (cell, sheetId) =>
         cellInputText(cell, createFormulaContext(layouts, sheetId)),
       );
+      const rules = wb.record.rules ?? [];
+      if (!summary.empty && rules.length)
+        summary.ruleWarnings = newFailures(wb.repo, rules, saved, working);
+      return summary;
     });
   }
 
@@ -896,7 +909,20 @@ export class EngineService implements AsyncEngine {
   }
 
   previewMerge(branch: string, choices: MergeChoices = {}) {
-    return this.run(() => previewMergeView(this.open().repo, branch, choices).preview);
+    return this.run(() => this.mergePreviewWithRules(branch, choices).preview);
+  }
+
+  /** The merge preview, plus guard rules the merge would newly break (semantic conflicts). */
+  private mergePreviewWithRules(branch: string, choices: MergeChoices) {
+    const wb = this.open();
+    const result = previewMergeView(wb.repo, branch, choices);
+    const rules = wb.record.rules ?? [];
+    if (result.snapshots && rules.length) {
+      result.preview.warnings.push(
+        ...newFailures(wb.repo, rules, result.snapshots.ours, result.snapshots.merged),
+      );
+    }
+    return result;
   }
 
   completeMerge(
@@ -904,8 +930,12 @@ export class EngineService implements AsyncEngine {
     options: { choices?: MergeChoices; message?: string; proposalId?: string },
   ) {
     return this.run(() => {
-      const wb = this.open();
-      const { preview, resolutions } = previewMergeView(wb.repo, branch, options.choices ?? {});
+      // Rule warnings are for the screen; merging only needs the conflicts decided.
+      const { preview, resolutions } = previewMergeView(
+        this.open().repo,
+        branch,
+        options.choices ?? {},
+      );
       if (preview.unresolved > 0) {
         throw new ServiceError(
           'UNRESOLVED_CONFLICTS',
@@ -1013,6 +1043,61 @@ export class EngineService implements AsyncEngine {
     return this.run(() => runBisect(this.open().repo, input));
   }
 
+  /* Guard rules ------------------------------------------------------------ */
+
+  /** Every guard rule, checked against what is on screen. */
+  listRules() {
+    return this.run(() => {
+      const wb = this.open();
+      return ruleViews(wb.repo, requireInitialized(wb.repo).working, wb.record.rules ?? []);
+    });
+  }
+
+  addRule(input: NewRuleInput) {
+    return this.run(async () => {
+      const wb = this.open();
+      const name = input.name.trim();
+      if (name === '') throw new ServiceError('INVALID_INPUT', 'Give the rule a name');
+      if (!Number.isFinite(input.value))
+        throw new ServiceError('INVALID_INPUT', 'The rule needs a number to compare with');
+      if (
+        !['each', 'sum'].includes(input.measure) ||
+        !['>=', '>', '<=', '<', '=', '!='].includes(input.op)
+      )
+        throw new ServiceError('INVALID_INPUT', 'Unknown kind of rule');
+      const working = requireInitialized(wb.repo).working;
+      const range = rangeToIds(this.layouts(working), input.range);
+      if ('error' in range) throw new ServiceError('INVALID_INPUT', range.error);
+      const rules = [
+        ...(wb.record.rules ?? []),
+        { id: newId(), name, measure: input.measure, op: input.op, value: input.value, ...range },
+      ];
+      if (rules.length > RULE_LIMIT)
+        throw new ServiceError('INVALID_INPUT', `At most ${RULE_LIMIT} guard rules`);
+      await wb.setRules(rules);
+      return ruleViews(wb.repo, working, rules);
+    });
+  }
+
+  deleteRule(id: string) {
+    return this.run(async () => {
+      const wb = this.open();
+      const rules = (wb.record.rules ?? []).filter((r) => r.id !== id);
+      await wb.setRules(rules);
+      return ruleViews(wb.repo, requireInitialized(wb.repo).working, rules);
+    });
+  }
+
+  /** The saved version that first broke a rule, on the line of versions open now. */
+  ruleOrigin(id: string) {
+    return this.run(() => {
+      const wb = this.open();
+      const rule = (wb.record.rules ?? []).find((r) => r.id === id);
+      if (!rule) throw new ServiceError('INVALID_INPUT', 'That rule no longer exists');
+      return ruleOriginView(wb.repo, headCommitHash(wb.repo), rule);
+    });
+  }
+
   /* Change proposals ------------------------------------------------------- */
 
   private async proposalRecord(id: string): Promise<ProposalRecord> {
@@ -1041,7 +1126,7 @@ export class EngineService implements AsyncEngine {
       commentList: describeComments(repo, record),
       review:
         record.status === 'open'
-          ? reviewProposal(repo, record.source, record.target)
+          ? reviewProposal(repo, record.source, record.target, this.open().record.rules ?? [])
           : { status: 'included', incoming: 0, conflicts: 0, changes: null },
     };
   }

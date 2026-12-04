@@ -8,6 +8,7 @@ import {
   snapshotLayouts,
   type CellData,
   type Conflict,
+  type Hash,
   type Json,
   type MergeResult,
   type Repo,
@@ -404,7 +405,12 @@ export function previewMerge(
   repo: Repo,
   theirs: string,
   choices: MergeChoices,
-): { preview: MergePreview; resolutions: Resolutions } {
+): {
+  preview: MergePreview;
+  resolutions: Resolutions;
+  /** The current scenario's snapshot and the merged result, when there is something to merge. */
+  snapshots?: { ours: Hash; merged: Hash };
+} {
   const head = repo.refs.head;
   const ours = head?.kind === 'branch' ? head.name : '';
   const engineChoices = splitChoices(choices);
@@ -443,6 +449,10 @@ export function previewMerge(
     return {
       preview: empty('fast-forward', count(first.oursCommit, first.theirsCommit), changes),
       resolutions: {},
+      snapshots: {
+        ours: getCommit(repo.store, first.oursCommit).snapshot,
+        merged: getCommit(repo.store, first.theirsCommit).snapshot,
+      },
     };
   }
 
@@ -491,5 +501,6 @@ export function previewMerge(
       warnings,
     },
     resolutions,
+    snapshots: { ours: oursSnapshot, merged: plan.result.snapshot },
   };
 }

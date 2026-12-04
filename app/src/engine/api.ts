@@ -35,6 +35,8 @@ export type {
   CellHistoryView,
 } from './investigate';
 export type { CheckOp } from './check-ops';
+export type { NewRuleInput, RuleFailureView, RuleOriginView, RuleView } from './rules-view';
+import type { NewRuleInput, RuleOriginView, RuleView } from './rules-view';
 import type { BisectInput, BisectView, CellHistoryView } from './investigate';
 import type { OutputPick, ScenarioComparison } from './scenario-compare';
 import type { RevertPreview } from './revert-view';
@@ -366,6 +368,12 @@ export interface EngineApi {
   cellHistory(sheetId: string, row: number, col: number): CellHistoryView;
   /** "Find what broke it" (bisect): the first version between two where a cell check fails. */
   bisect(input: BisectInput): BisectView;
+  /** Guard rules (invariants), checked against what is on screen. */
+  listRules(): RuleView[];
+  addRule(input: NewRuleInput): RuleView[];
+  deleteRule(id: string): RuleView[];
+  /** The saved version that first broke a rule. */
+  ruleOrigin(id: string): RuleOriginView;
   /** Brings back a deleted scenario, under its old name or `as`. */
   restoreScenario(name: string, as?: string): WorkbookState;
   /** Brings discarded changes back into the working tree, on top of what is there now. */
@@ -439,6 +447,10 @@ export const ENGINE_METHODS = [
   'compareScenarios',
   'cellHistory',
   'bisect',
+  'listRules',
+  'addRule',
+  'deleteRule',
+  'ruleOrigin',
   'restoreScenario',
   'recoverDiscarded',
   'revert',

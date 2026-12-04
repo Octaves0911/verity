@@ -23,6 +23,8 @@ export interface ChangeSummary {
   namedRangesChanged: number;
   /** A message describing the change, to start from. */
   suggestedMessage: string;
+  /** Guard rules these changes newly break, as sentences. */
+  ruleWarnings?: string[];
 }
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;

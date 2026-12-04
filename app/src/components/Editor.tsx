@@ -28,6 +28,7 @@ import { AiSettingsDialog } from './AiSettingsDialog';
 import { GuidedTour } from './GuidedTour';
 import { BisectScreen } from './BisectScreen';
 import { CellHistoryPanel } from './CellHistoryPanel';
+import { GuardRulesDialog } from './GuardRulesDialog';
 import { ScenarioCompareScreen } from './ScenarioCompareScreen';
 import { ImportReportPanel } from './ImportReportPanel';
 import { SaveVersionDialog } from './SaveVersionDialog';
@@ -122,6 +123,7 @@ export function Editor({ workbookId }: { workbookId: string }) {
   const [bisecting, setBisecting] = useState(false);
   const [proposalsOpen, setProposalsOpen] = useState(false);
   const [aiSettingsOpen, setAiSettingsOpen] = useState(false);
+  const [rulesOpen, setRulesOpen] = useState(false);
   /** The change proposal being merged, while the merge screen is open for it. */
   const [mergingProposal, setMergingProposal] = useState<{
     id: string;
@@ -762,6 +764,9 @@ export function Editor({ workbookId }: { workbookId: string }) {
           onRecoverDiscarded={recoverDiscarded}
         />
         <div className="ml-auto flex items-center gap-2">
+          <button type="button" className="btn" onClick={() => setRulesOpen(true)}>
+            Guard rules
+          </button>
           <button type="button" className="btn" onClick={() => setAiSettingsOpen(true)}>
             AI settings
           </button>
@@ -1107,6 +1112,18 @@ export function Editor({ workbookId }: { workbookId: string }) {
       </footer>
 
       <AiSettingsDialog open={aiSettingsOpen} onClose={() => setAiSettingsOpen(false)} />
+      <GuardRulesDialog
+        open={rulesOpen}
+        version={state}
+        suggestedRange={`${sheet.name}!${areaLabel(area)}`}
+        onClose={() => {
+          setRulesOpen(false);
+          grid.current?.focus();
+        }}
+        onGoTo={goToCell}
+        onOpenVersion={(hash) => void viewVersion(hash)}
+        onUndo={startUndo}
+      />
       <SaveVersionDialog
         open={saving !== null}
         scenario={state.head.kind === 'branch' ? state.head.name : ''}

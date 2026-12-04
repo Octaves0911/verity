@@ -12,10 +12,12 @@ import {
   mergeSnapshots,
   snapshotLayouts,
   toCellData,
+  type GuardRule,
   type Repo,
 } from '@verity/core';
 import type { CompareView } from './api';
 import { buildCompare } from './compare';
+import { newFailures } from './rules-view';
 import type { ProposalComment, ProposalRecord } from './persist';
 
 export interface ProposalSummary {
@@ -63,6 +65,8 @@ export interface ProposalReview {
   conflicts: number;
   /** What merging would change in the target (conflicts provisionally keep the target's value). */
   changes: CompareView | null;
+  /** Guard rules the merge would newly break, as sentences. */
+  ruleWarnings?: string[];
 }
 
 export interface ProposalView extends ProposalSummary {
@@ -99,7 +103,12 @@ function colLetters(index: number): string {
 }
 
 /** What merging `source` into `target` would do, worked out without switching scenarios. */
-export function reviewProposal(repo: Repo, source: string, target: string): ProposalReview {
+export function reviewProposal(
+  repo: Repo,
+  source: string,
+  target: string,
+  rules: GuardRule[] = [],
+): ProposalReview {
   const from = repo.refs.branches[source];
   const into = repo.refs.branches[target];
   if (from === undefined || into === undefined)
@@ -116,6 +125,7 @@ export function reviewProposal(repo: Repo, source: string, target: string): Prop
       incoming,
       conflicts: 0,
       changes: buildCompare(repo.store, targetSnapshot, getCommit(repo.store, from).snapshot),
+      ruleWarnings: newFailures(repo, rules, targetSnapshot, getCommit(repo.store, from).snapshot),
     };
   }
   const base = mergeBaseSnapshot(repo.store, into, from);
@@ -130,6 +140,7 @@ export function reviewProposal(repo: Repo, source: string, target: string): Prop
     incoming,
     conflicts: result.conflicts.length,
     changes: buildCompare(repo.store, targetSnapshot, result.snapshot),
+    ruleWarnings: newFailures(repo, rules, targetSnapshot, result.snapshot),
   };
 }
 
