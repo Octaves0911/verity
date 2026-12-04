@@ -134,13 +134,30 @@ export function Home() {
           </header>
 
           <section aria-labelledby="start-heading" className="start-band space-y-4">
-            <div className="flex flex-wrap items-baseline gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <h2 id="start-heading" className="text-lg font-semibold">
                 Start a new workbook
               </h2>
               <p className="text-sm" style={{ color: 'var(--muted)' }}>
                 Files stay in this browser; nothing is uploaded.
               </p>
+              <form
+                className="ml-auto flex flex-wrap items-center gap-2 text-sm"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  setAuthorName(name);
+                }}
+              >
+                <label htmlFor="author-name">Your name on saved versions</label>
+                <input
+                  id="author-name"
+                  className="field w-44"
+                  placeholder="You"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  onBlur={() => setAuthorName(name)}
+                />
+              </form>
             </div>
             <div
               className="grid gap-4 sm:grid-cols-3"
@@ -274,23 +291,6 @@ export function Home() {
                 ))}
               </ul>
             )}
-            <form
-              className="flex flex-wrap items-center gap-2 pt-2 text-sm"
-              onSubmit={(e) => {
-                e.preventDefault();
-                setAuthorName(name);
-              }}
-            >
-              <label htmlFor="author-name">Your name on saved versions</label>
-              <input
-                id="author-name"
-                className="field"
-                placeholder="You"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                onBlur={() => setAuthorName(name)}
-              />
-            </form>
           </section>
         </main>
 
