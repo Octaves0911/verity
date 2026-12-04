@@ -8,6 +8,8 @@ moved because of them, merge scenarios with a conflict editor, undo any version,
 changes through change proposals (pull requests). AI explains changes in plain English but never
 alters data.
 
+**Demo video:** https://youtu.be/9HFlkC75Bsg
+
 Built for the Kiroween 2026 hackathon (Frankenstein category): a spreadsheet engine, a
 content-addressed version-control data model and an LLM explainer, joined by a deterministic
 seam so the AI can describe changes but never make them.
