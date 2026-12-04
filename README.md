@@ -159,7 +159,7 @@ Key decisions:
 - 266 engine tests, 129 app tests and 5 MCP server tests, including fast-check properties named
   after PRD §14 (P1 to P11, P13 to P15). Shrunk counterexamples from real bugs are kept as
   regression tests.
-- 70 Playwright tests cover the user flows (first run, scenario, merge, investigation, review)
+- 71 Playwright tests cover the user flows (first run, scenario, merge, investigation, review)
   and run axe WCAG 2.1 AA scans on the main screens.
 - Performance (Node, Apple Silicon): 10,000 cells open in about 150 ms and diff + recalculation
   take about 500 ms (budget 1 s); 100,000 cells: about 1 s to open, about 2 s to diff and
@@ -173,7 +173,12 @@ Key decisions:
 3. Optionally add `ANTHROPIC_API_KEY` under Environment Variables. Without it the app is fully
    usable with automatic summaries.
 
-## Three-minute demo
+## Demo
+
+The two-minute video script, with actions, words and timings, is in
+[`docs/DEMO-SCRIPT.md`](docs/DEMO-SCRIPT.md); `app/e2e/demo-script.spec.ts` rehearses every click.
+
+### Three-minute outline
 
 | Time      | Beat            | On screen                                                                                                                                                                                                                            |
 | --------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
