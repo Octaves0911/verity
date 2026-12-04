@@ -6,7 +6,8 @@
   "license": "MIT",
   "workspaces": [
     "core",
-    "app"
+    "app",
+    "mcp"
   ],
   "scripts": {
     "dev": "npm run dev --workspace app",

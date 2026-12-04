@@ -25,7 +25,10 @@ seam so the AI can describe changes but never make them.
 | Merge | Three-way merge by stable row/column IDs. Each conflict shows original, yours and theirs; pick one or type a value. Warnings must be acknowledged before merging. |
 | Undo a version (revert) | Creates a new version that reverses an old one; conflicts with later work are resolved like a merge. |
 | Compare scenarios | Key results of several scenarios side by side. |
+| Cell history (blame) | Every saved version that changed the selected cell: who, when, the message, and before → after. Merged-in changes are credited to the version that made them. |
+| Find what broke it (bisect) | Name a cell check (for example Plan!F16 is at least 12), a version where it held and one where it fails; Verity halves the search until it finds the first bad version and shows what it edited, with links to blame and undo. |
 | Change proposals (pull requests) | Propose merging a scenario, see what it changes, comment on cells, resolve comments, merge or close. |
+| Agents (MCP) | An MCP server (`/mcp`) lets an agent import a model, try ideas in scratch scenarios, compare, blame and bisect. |
 | AI | A plain-English summary of every comparison and proposal, and version-message drafts. Grounded: numbers not in the diff are removed. Works without AI using fixed-wording summaries. |
 
 ## Quick start
@@ -51,6 +54,40 @@ the server. Copy `.env.example` to `app/.env.local` and set:
 | `VERITY_AI_DISABLED` | Optional. `1` switches AI off server-wide. |
 
 Users can also switch AI off, or hide cell values from it, under **AI settings** in the editor.
+
+### Agents: the MCP server
+
+`/mcp` is an MCP server over stdio. It keeps its own repository in a folder on disk (the app's
+workbooks live in the browser), and exchanges workbooks with the app as `.xlsx` files.
+
+```bash
+npm run build --workspace mcp
+node mcp/dist/verity-mcp.mjs --root ./models     # files only inside ./models; repo in ./models/.verity
+```
+
+Tools: `status`, `import_file`, `read_cells`, `create_scenario`, `set_cells`, `compare`, `merge`,
+`history`, `cell_history`, `bisect`, `export_file`.
+
+Guardrails: agents can only change scenarios whose names start with `agent/` (created with
+`create_scenario`); main and everyone else's scenarios are read-only, and merging into main is a
+person's decision in the app. File paths outside `--root` are refused. Every change is saved as a
+version with a message and the author "Agent (MCP)".
+
+To use it from an MCP client such as Kiro, add a server entry like this to the client's MCP
+configuration (in Kiro: `.kiro/settings/mcp.json`):
+
+```json
+{
+  "mcpServers": {
+    "verity": {
+      "command": "node",
+      "args": ["/absolute/path/to/repo/mcp/dist/verity-mcp.mjs", "--root", "/absolute/path/to/models"]
+    }
+  }
+}
+```
+
+Try: "Import model.xlsx, create a scenario with base costs +8%, and compare runway with main."
 
 ## Scripts
 
@@ -85,6 +122,8 @@ Run from the repository root.
   src/components/           grid, history, compare, merge, proposals, dialogs
   src/ai/                   facts from the diff, redaction, grounding filter, templates, server call
   e2e/                      Playwright tests
+  investigate/              blame (cell history) and bisect
+/mcp      MCP server for agents (stdio), reusing the engine and the app's pure diff code
 /samples  synthetic sample workbook        /vendor  SheetJS 0.20.3 tarball
 /.kiro    steering files and hooks used to build this with Kiro
 ```
@@ -102,9 +141,11 @@ Key decisions:
 
 ## Testing
 
-- 250 engine tests and 104 app tests, including fast-check properties named after PRD §14 (P1 to
-  P15). Shrunk counterexamples from real bugs are kept as regression tests.
-- 38 Playwright tests cover the user flows and run axe WCAG 2.1 AA scans on the main screens.
+- 259 engine tests, 109 app tests and 5 MCP server tests, including fast-check properties named
+  after PRD §14 (P1 to P11, P13 to P15). Shrunk counterexamples from real bugs are kept as
+  regression tests.
+- 40 Playwright tests cover the user flows (first run, scenario, merge, investigation, review)
+  and run axe WCAG 2.1 AA scans on the main screens.
 - Performance (Node, Apple Silicon): 10,000 cells open in about 150 ms and diff + recalculation
   take about 500 ms (budget 1 s); 100,000 cells: about 1 s to open, about 2 s to diff and
   recalculate.
@@ -124,13 +165,14 @@ Key decisions:
 | 0:00-0:20 | Problem | A `Model_v7_FINAL_final.xlsx` email chain; nobody knows which change moved the board number. |
 | 0:20-1:00 | Scenario | Try the sample model. Create the scenario "More hiring", set Engineers (Inputs!B6) from 4 to 7. Compare (diff): runway falls from 14 to 10 months, cash turns negative, with an AI summary. Save version with an AI-drafted message. |
 | 1:00-1:40 | Merge | A second scenario sets Engineers to 2 and main sets it to 9. Merge: the conflict shows original, yours and theirs; choose one, tick the warnings, merge. |
-| 1:40-2:20 | Review and undo | Open a change proposal, read the reviewer summary, comment on Inputs!B6, merge it. In History, undo a version and show the new reverting version. |
-| 2:20-2:50 | Kiro | Steering files, the on-save hook, and the P15 counterexample that found a real grounding bug (see `docs/KIRO.md`). |
+| 1:40-2:20 | Investigation | Runway should be at least 12 months. Find what broke it (bisect) lands on "Engineers to 6"; Who changed it? shows the cell history of Inputs!B6; Undo this version fixes it. |
+| 2:20-2:50 | Kiro and agents | Steering files, the on-save hook, the P15 counterexample that found a real grounding bug (see `docs/KIRO.md`), and an agent using the MCP server to try "base costs +8%". |
 | 2:50-3:00 | Close | "Version control for the spreadsheets that run the world's money." |
 
 ## Limitations
 
-- Blame, bisect, guard rules, MCP server and sync between devices are not built yet (PRD P1).
+- Guard rules, blame heat map, audit report export and sync between devices are not built yet
+  (PRD P1). The MCP server has its own repository; it does not read the browser's workbooks.
 - The grounding filter matches figures, not meaning: an AI sentence that reuses a number from the
   diff in the wrong place (for example "month 10" when 10 is the new runway) is not caught.
 - Hidden rows, charts and pivot tables are not modelled; imports list them in the report.

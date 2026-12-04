@@ -19,5 +19,6 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - run: npm run build --workspace mcp
       # End-to-end tests use the Google Chrome that GitHub's Ubuntu runners include.
       - run: npm run e2e --workspace app

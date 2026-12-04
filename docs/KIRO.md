@@ -50,10 +50,16 @@ test. **To check:** the details of the merge and storage rows against your memor
 | Storage | Building a flat cell map per sheet ran out of memory on large sheets, leading to the bucket tree. |
 | P15 (AI grounding) | Text `1,0000`: the filter read `1,000` and skipped the trailing `0` as part of a word; removing `1,000` then exposed an unchecked number. Fixed by treating digits that follow a number as a new number (`app/test/ai.test.ts`). |
 
+## MCP
+
+The Verity MCP server (`/mcp`, PRD AI-06) was built with Kiro and tested through the MCP SDK's
+in-memory client and over stdio. **To write:** whether you used it from Kiro, and what the agent
+did with it.
+
 ## Not used
 
-MCP servers, custom agents and Kiro powers were not used in this build. The PRD's Verity MCP
-server (AI-06) is not built.
+Custom agents and Kiro powers were not used in this build. Kiro did not use other MCP servers
+while building.
 
 ## To write
 
