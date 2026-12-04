@@ -29,6 +29,7 @@ import { GuidedTour } from './GuidedTour';
 import { BisectScreen } from './BisectScreen';
 import { CellHistoryPanel } from './CellHistoryPanel';
 import { GuardRulesDialog } from './GuardRulesDialog';
+import { EditorSpooks, SkinToggle } from './Halloween';
 import { ScenarioCompareScreen } from './ScenarioCompareScreen';
 import { ImportReportPanel } from './ImportReportPanel';
 import { SaveVersionDialog } from './SaveVersionDialog';
@@ -124,6 +125,8 @@ export function Editor({ workbookId }: { workbookId: string }) {
   const [proposalsOpen, setProposalsOpen] = useState(false);
   const [aiSettingsOpen, setAiSettingsOpen] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
+  /** Counts saved versions, so the Halloween skin can send up a ghost. */
+  const [savedCount, setSavedCount] = useState(0);
   /** The change proposal being merged, while the merge screen is open for it. */
   const [mergingProposal, setMergingProposal] = useState<{
     id: string;
@@ -764,6 +767,7 @@ export function Editor({ workbookId }: { workbookId: string }) {
           onRecoverDiscarded={recoverDiscarded}
         />
         <div className="ml-auto flex items-center gap-2">
+          <SkinToggle compact />
           <button type="button" className="btn" onClick={() => setRulesOpen(true)}>
             Guard rules
           </button>
@@ -857,6 +861,7 @@ export function Editor({ workbookId }: { workbookId: string }) {
         </div>
       </header>
 
+      <EditorSpooks saved={savedCount} />
       <GuidedTour enabled={state.name.endsWith('(sample)')} />
 
       {readOnly && (
@@ -1137,6 +1142,7 @@ export function Editor({ workbookId }: { workbookId: string }) {
           void engine.getState().then((next) => {
             setState(next);
             setNotice(`Saved version “${message}” (${commit.slice(0, 8)}).`);
+            setSavedCount((n) => n + 1);
             then?.();
           });
           grid.current?.focus();
