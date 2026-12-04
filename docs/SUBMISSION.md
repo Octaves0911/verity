@@ -2,7 +2,7 @@
 
 The pack (`Verity Hackathon Submission Pack.md`) has the full text. This file holds only the
 bracketed parts, filled from the real build. Two placeholders stay until the owner publishes:
-`[Live app URL]` and `[GitHub repo URL]`, and the video is https://youtu.be/9HFlkC75Bsg.
+`[Live app URL]`; the repo is https://github.com/Octaves0911/verity and the video is https://youtu.be/9HFlkC75Bsg.
 
 ## How we built it (replace the bracket)
 
